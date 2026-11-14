@@ -80,15 +80,15 @@ export function FocusTankInfoModal({
             </Text>
             <View className="flex-row gap-2">
               <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-2 py-2">
-                <Text className="text-xs font-bold uppercase tracking-widest text-sage/70">Energized</Text>
-                <Text className="mt-0.5 font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>−20%</Text>
+                <Text className="text-xs font-bold uppercase tracking-widest text-sage-deep">Energized</Text>
+                <Text className="mt-0.5 font-bold text-sage-deep" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>−20%</Text>
               </View>
               <View className="flex-1 items-center rounded-lg border border-rule bg-paper px-2 py-2">
                 <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Stable</Text>
                 <Text className="mt-0.5 font-bold text-ink-mute" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>0%</Text>
               </View>
               <View className="flex-1 items-center rounded-lg border border-ember/30 bg-ember/10 px-2 py-2">
-                <Text className="text-xs font-bold uppercase tracking-widest text-ember/70">Drained</Text>
+                <Text className="text-xs font-bold uppercase tracking-widest text-ember">Drained</Text>
                 <Text className="mt-0.5 font-bold text-ember" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>+20%</Text>
               </View>
             </View>
@@ -99,14 +99,14 @@ export function FocusTankInfoModal({
 
           {/* Recovery */}
           <View className="mb-3 rounded-xl border border-sage/25 bg-sage/8 p-4">
-            <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-sage">
+            <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-sage-deep">
               Recovery
             </Text>
             <View className="flex-row items-baseline gap-1.5">
               <Text className="font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body20 }}>
                 −0.75
               </Text>
-              <Text className="text-sm font-semibold text-sage/70">pts / min</Text>
+              <Text className="text-sm font-semibold text-sage-deep">pts / min</Text>
             </View>
             <Text className="mt-1.5 text-xs leading-4 text-ink-faint">
               Recovery can restore up to 30% of today's spent points. It softens the load, but can't refill an empty tank.
@@ -126,12 +126,12 @@ export function FocusTankInfoModal({
             </View>
             <View className="mb-2 flex-row justify-between">
               <View>
-                <Text className="text-xs font-bold text-sage">120 pts</Text>
+                <Text className="text-xs font-bold text-sage-deep">120 pts</Text>
                 <Text className="text-xs text-ink-faint">Level 1</Text>
               </View>
               {premium && (
                 <View className="items-end">
-                  <Text className="text-xs font-bold text-sage">240 pts</Text>
+                  <Text className="text-xs font-bold text-sage-deep">240 pts</Text>
                   <Text className="text-xs text-ink-faint">Max level</Text>
                 </View>
               )}
@@ -177,9 +177,9 @@ type ModeColor = 'muted' | 'sage' | 'clay' | 'ember';
 function ModeChip({ label, value, color }: { label: string; value: string; color: ModeColor }) {
   const styles: Record<ModeColor, { border: string; bg: string; text: string; sub: string }> = {
     muted:  { border: 'border-rule',      bg: 'bg-paper',      text: 'text-ink-mute',  sub: 'text-ink-faint' },
-    sage:   { border: 'border-sage/30',   bg: 'bg-sage/10',    text: 'text-sage',      sub: 'text-sage/60' },
-    clay:   { border: 'border-clay/30',   bg: 'bg-clay/10',    text: 'text-clay',      sub: 'text-clay/60' },
-    ember:  { border: 'border-ember/30',  bg: 'bg-ember/10',   text: 'text-ember',     sub: 'text-ember/60' },
+    sage:   { border: 'border-sage/30',   bg: 'bg-sage/10',    text: 'text-sage-deep', sub: 'text-sage-deep' },
+    clay:   { border: 'border-clay/30',   bg: 'bg-clay/10',    text: 'text-clay-deep', sub: 'text-clay-deep' },
+    ember:  { border: 'border-ember/30',  bg: 'bg-ember/10',   text: 'text-ember',     sub: 'text-ember' },
   };
   const s = styles[color];
   return (

@@ -269,6 +269,12 @@ struct TempoLockScreenView: View {
 
         Spacer(minLength: 8)
 
+        // P2-09: hiding the buttons on iOS 16.2 to 16.x is intentional, not a
+        // gap. Interactive Live Activity buttons require Button(intent:),
+        // which requires LiveActivityIntent, which is iOS 17+. There is no
+        // 16.x equivalent that can run app code from a lock-screen control, so
+        // those versions get the timer and status only, with no dead buttons.
+        // Remove this gate only if the deployment target rises to 17.0.
         if #available(iOS 17.0, *) {
           LockScreenActionButtons(context: context)
         }

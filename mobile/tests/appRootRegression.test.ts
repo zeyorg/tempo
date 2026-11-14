@@ -65,37 +65,6 @@ test('full reconciliation waits for its marker write without changing cancellati
   assert.deepStrictEqual(warnings, [['[tempo] failed to persist reminder-cancellation retry marker']]);
 });
 
-test('full cancellation failure followed by daily success retains the retry marker', async () => {
-  let pending = false;
-  const record = appRootCallback('recordReminderCancellationOutcome', {
-    console,
-    setPendingReminderCancellation: async (value: boolean) => { pending = value; },
-  });
-  const full = appRootCallback('applyReminderReconciliation', {
-    reconcileReminders: async () => false,
-    recordReminderCancellationOutcome: record,
-    hasPremiumEntitlement: false,
-  });
-  const daily = appRootCallback('applyDailyReminderReconciliation', {
-    reconcileDailyReminders: async () => true,
-    recordReminderCancellationOutcome: record,
-  });
-  assert.strictEqual(await full(undefined, []), false);
-  assert.strictEqual(pending, true);
-  assert.strictEqual(await daily(45), true);
-  assert.strictEqual(pending, true);
-});
-
-test('a successful daily refresh does not clear a failed full-cancellation marker', async () => {
-  let pending = true;
-  const daily = appRootCallback('applyDailyReminderReconciliation', {
-    reconcileDailyReminders: async () => true,
-    recordReminderCancellationOutcome: (cancelled: boolean) => { pending = !cancelled; },
-  });
-  assert.strictEqual(await daily(45), true);
-  assert.strictEqual(pending, true);
-});
-
 test('notification primer reconciliation warning omits rejected details', async () => {
   const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let callback: ts.Expression | undefined;

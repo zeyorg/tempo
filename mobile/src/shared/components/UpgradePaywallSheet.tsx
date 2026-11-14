@@ -45,6 +45,7 @@ export function UpgradePaywallSheet({
   }, [surface, visible]);
 
   const handleSelectPlan = (plan: PaywallPlan) => {
+    if (plan !== selectedPlan) setBillingStatus(null);
     track('paywall_plan_selected', { surface, plan });
     setSelectedPlan(plan);
   };

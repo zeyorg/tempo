@@ -64,6 +64,23 @@ test('a longer clean rep than before sets a clean personal best', () => {
   assert.ok(pb && pb.kind === 'clean', `expected clean PR, got ${pb?.kind ?? 'null'}`);
 });
 
+// DATA-01: a valid manual pause does not make a completed rep ineligible for the
+// clean record, matching the Rate and Log Clean rule.
+test('a completed rep with a valid pause can still set a clean personal best', () => {
+  const prior = [baseSession({ outcome: 'completed', durationSeconds: 15 * 60, targetDurationMinutes: 15 })];
+  const fresh = baseSession({
+    outcome: 'completed',
+    durationSeconds: 22 * 60,
+    targetDurationMinutes: 20,
+    pauses: [{ type: 'valid' as const, startTime: Date.now(), durationSeconds: 60 }],
+  });
+  const pb = detectPersonalBest(prior, fresh, true);
+  const cleanRecord = getPersonalRecords([prior[0], fresh]).find(record => record.kind === 'clean');
+
+  assert.ok(pb && pb.kind === 'clean', `expected clean PR, got ${pb?.kind ?? 'null'}`);
+  assert.strictEqual(cleanRecord?.value, '22m');
+});
+
 test('a second comeback in one day sets a returns personal best', () => {
   // Pinned "now" (2026-01-15T14:00:00 local), not the real Date.now() -- an
   // unfixed clock made this test's pass/fail depend on how close to local

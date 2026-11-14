@@ -64,7 +64,7 @@ export function FocusTankSheet({
       grip={
         <View className="border-b border-rule px-6 pb-4 pt-3">
           <View className="mb-1.5 flex-row items-center gap-1.5">
-            <Text className="text-xs font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-sage-deep">Focus Tank</Text>
             <MotionPressable
               onPress={() => setShowInfo(true)}
               accessibilityRole="button"
@@ -101,7 +101,7 @@ export function FocusTankSheet({
         <View className="border-t border-rule bg-paper px-6 pt-4" style={{ paddingBottom: Math.max(28, insets.bottom + 12) }}>
           <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
             <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity</Text>
-            <Text style={{ color: capacityFill.color }}> - {breakdown.remainingPercent}% left</Text>
+            <Text style={{ color: capacityFill.textColor }}> - {breakdown.remainingPercent}% left</Text>
           </Text>
           {onSeeReps && (
             <MotionPressable
@@ -131,7 +131,7 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
   if (row.kind === 'recovery') {
     return (
       <View className="rounded-lg border border-sage/35 bg-sage/15 px-4 py-3">
-        <Text className="text-sm font-semibold text-sage" style={TABULAR_NUMS}>{row.label}</Text>
+        <Text className="text-sm font-semibold text-sage-deep" style={TABULAR_NUMS}>{row.label}</Text>
       </View>
     );
   }
@@ -179,8 +179,8 @@ function MetricLine({
 }) {
   const toneClass = {
     neutral: { chip: 'border-rule bg-paper', text: 'text-ink' },
-    good: { chip: 'border-sage/30 bg-sage/10', text: 'text-sage' },
-    warm: { chip: 'border-clay/30 bg-clay/10', text: 'text-clay' },
+    good: { chip: 'border-sage/30 bg-sage/10', text: 'text-sage-deep' },
+    warm: { chip: 'border-clay/30 bg-clay/10', text: 'text-clay-deep' },
     muted: { chip: 'border-rule bg-paper', text: 'text-ink-faint' },
   }[tone];
 

@@ -63,7 +63,7 @@ test('a RevenueCat unlock re-reconciles opted-in reminders at the Premium range'
   const premiumTarget = capStaminaForPlan(getStaminaTracking(sessions), true).currentDurationTarget;
   const appRoot = read('../src/app/AppRoot.tsx');
   const applyStart = appRoot.indexOf('const applyReminderReconciliation = useCallback');
-  const applyBlock = appRoot.slice(applyStart, appRoot.indexOf('const applyDailyReminderReconciliation', applyStart));
+  const applyBlock = appRoot.slice(applyStart, appRoot.indexOf('const createCurrentReminderStateGetter', applyStart));
   const reconcileStart = appRoot.indexOf('const reconcileNotifications = async () => {');
   const reconcileBlock = appRoot.slice(reconcileStart, appRoot.indexOf("const subscription = AppState.addEventListener('change'", reconcileStart));
 

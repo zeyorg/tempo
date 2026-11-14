@@ -15,9 +15,9 @@ function statusPill(session: SessionData): { label: string; className: string } 
   if (session.isManual) return { label: 'history', className: 'border-rule bg-paper-lift text-ink-mute' };
   const status = getRepStatus(session);
   if (status === 'failed') return { label: 'escaped', className: 'border-ember/40 bg-ember/15 text-ember' };
-  if (status === 'completed') return { label: 'complete', className: 'border-sage/40 bg-sage/10 text-sage' };
-  if (status === 'recovery') return { label: 'reset', className: 'border-sage/40 bg-sage/10 text-sage' };
-  if (status === 'returned') return { label: 'returned', className: 'border-ember/40 bg-ember/10 text-clay' };
+  if (status === 'completed') return { label: 'complete', className: 'border-sage/40 bg-sage/10 text-sage-deep' };
+  if (status === 'recovery') return { label: 'reset', className: 'border-sage/40 bg-sage/10 text-sage-deep' };
+  if (status === 'returned') return { label: 'returned', className: 'border-ember/40 bg-ember/10 text-clay-deep' };
   return { label: 'logged', className: 'border-rule bg-paper-lift text-ink-mute' };
 }
 
@@ -118,7 +118,7 @@ export function RepCard({
         {route && (
           <View className="mt-3 flex-row items-center gap-1.5 self-start rounded-full border border-clay/40 bg-clay/10 px-2.5 py-1">
             <RouteIcon size={11} color="#a37a4f" />
-            <Text className="text-xs font-semibold text-clay">Took: {route}</Text>
+            <Text className="text-xs font-semibold text-clay-deep">Took: {route}</Text>
           </View>
         )}
 

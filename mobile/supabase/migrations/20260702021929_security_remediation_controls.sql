@@ -1,6 +1,15 @@
 -- Tighten live security controls found by the 2026-07 Codex Security scan.
 
-revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+-- rls_auto_enable() is provided by the hosted platform, not by this repo's
+-- migrations, so a fresh local database does not have it. Revoke only when it
+-- exists; on a hosted database this is the same revoke as before.
+do $$
+begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke execute on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end
+$$;
 
 revoke insert, update on public.profiles from anon, authenticated;
 grant insert (

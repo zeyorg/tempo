@@ -29,10 +29,6 @@ const scope = { bumpReminderGeneration: () => {},
     premium: false,
     getStaminaTracking: (sessions: SessionData[]) => ({ count: sessions.length }),
     capStaminaForPlan: (tracking: { count: number }) => ({ currentDurationTarget: tracking.count }),
-    applyDailyReminderReconciliation: (...args: unknown[]) => {
-      reschedules.push(args);
-      return Promise.resolve(true);
-    },
     getTodaySummary: () => ({ focusCount: 1 }),
     getCompletionStats: () => ({ subMinute: false, durationLabel: '2m', urgesHandledLabel: '', todayCountLabel: '' }),
     getCelebrationOutcome: () => 'completed',

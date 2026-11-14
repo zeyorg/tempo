@@ -22,4 +22,7 @@ from public.user_entitlements;
 revoke all on table public.current_user_entitlements from public, anon, authenticated, service_role;
 grant select on table public.current_user_entitlements to authenticated;
 
-drop table public.beta_entitlement_grants;
+-- The creating migration was removed from the repo, so a fresh database may
+-- never have had this table. Hosted already applied both, so this is a no-op
+-- there.
+drop table if exists public.beta_entitlement_grants;

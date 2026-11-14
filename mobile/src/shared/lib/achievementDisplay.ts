@@ -1,7 +1,9 @@
 import { ImageSourcePropType } from 'react-native';
 
 const CLAY = '#a37a4f';
+const CLAY_DEEP = '#7a5533';
 const TEAL = '#5c8567';
+const SAGE_DEEP = '#3d6648';
 const EMBER = '#a33028';
 const RUST = '#c2380a';
 
@@ -18,15 +20,15 @@ export const ACHIEVEMENT_IMAGES: Record<string, ImageSourcePropType> = {
   'range-unlock': require('../../../assets/achievements/range-unlock.png'),
 };
 
-export const ACHIEVEMENT_CATEGORY: Record<string, { label: string; color: string }> = {
-  'first-catch': { label: 'Awareness', color: CLAY },
-  'pattern-found': { label: 'Awareness', color: CLAY },
-  'delay-win': { label: 'Delay', color: TEAL },
-  'longer-fuse': { label: 'Delay', color: TEAL },
-  'returned-once': { label: 'Return', color: EMBER },
-  'returned-three': { label: 'Return', color: EMBER },
-  'friction-builder': { label: 'Friction', color: CLAY },
-  'clean-rep': { label: 'Endurance', color: RUST },
-  'range-unlock': { label: 'Endurance', color: RUST },
-  'comeback-rep': { label: 'Endurance', color: RUST },
+export const ACHIEVEMENT_CATEGORY: Record<string, { label: string; color: string; textColor: string }> = {
+  'first-catch': { label: 'Awareness', color: CLAY, textColor: CLAY_DEEP },
+  'pattern-found': { label: 'Awareness', color: CLAY, textColor: CLAY_DEEP },
+  'delay-win': { label: 'Delay', color: TEAL, textColor: SAGE_DEEP },
+  'longer-fuse': { label: 'Delay', color: TEAL, textColor: SAGE_DEEP },
+  'returned-once': { label: 'Return', color: EMBER, textColor: EMBER },
+  'returned-three': { label: 'Return', color: EMBER, textColor: EMBER },
+  'friction-builder': { label: 'Friction', color: CLAY, textColor: CLAY_DEEP },
+  'clean-rep': { label: 'Endurance', color: RUST, textColor: RUST },
+  'range-unlock': { label: 'Endurance', color: RUST, textColor: RUST },
+  'comeback-rep': { label: 'Endurance', color: RUST, textColor: RUST },
 };

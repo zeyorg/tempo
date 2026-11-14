@@ -5,6 +5,9 @@ export const COLORS = {
   inkMute: '#2e2622',
   inkFaint: '#3d3530',
   inkSoft: '#867f78',
+  // Text-safe soft ink: 4.92:1 on paper. Use for small secondary text;
+  // inkSoft itself stays for icons, placeholders, and large display text.
+  inkSoftStrong: '#6f6860',
   rule: '#ddd4c4',
   ruleSoft: '#d1cabf',
   ember: '#a33028',
@@ -12,7 +15,13 @@ export const COLORS = {
   sage: '#5c8567',
   sageDeep: '#3d6648',
   clay: '#a37a4f',
+  // Text-safe clay for small warning/returned labels: 5.93:1 on paper and
+  // 4.69:1 on an ember/15 tint, so it holds on the returned pills.
+  clayDeep: '#7a5533',
   rust: '#c2380a',
+  // Text-safe rust for small overdraw/escaped labels on rust-tinted fills:
+  // 6.88:1 on paper and 5.53:1 on a rust/15 tint.
+  rustDeep: '#9a2c06',
 } as const;
 
 export const CELEBRATION_PALETTE = {

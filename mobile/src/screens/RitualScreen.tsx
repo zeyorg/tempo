@@ -328,7 +328,7 @@ export function RitualView({
             {isRecovery ? 'Start Reset' : 'Start Rep'}
           </Button>
           {allChecked ? (
-            <Text className="mt-3 text-center text-xs font-semibold text-sage">The stage is set.</Text>
+            <Text className="mt-3 text-center text-xs font-semibold text-sage-deep">The stage is set.</Text>
           ) : (
             <Text className="mt-3 text-center text-xs text-ink-faint">
               {isRecovery ? 'Take the grounding check to begin.' : 'Check each one to begin.'}

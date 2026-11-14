@@ -81,13 +81,13 @@ function TimelineRow({ pause, session, standalone }: { pause: PauseBlock; sessio
       <MotionPressable onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded: open }} className={isValid ? 'opacity-75' : undefined}>
         <View className="flex-row items-center gap-2">
           {standalone && dot}
-          <Text className="w-11 text-xs text-ink-soft" style={{ fontVariant: ['tabular-nums'] }}>{minutesIn}m in</Text>
+          <Text className="w-11 text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>{minutesIn}m in</Text>
           <Text className="flex-1 text-sm text-ink" numberOfLines={1}>
             {isValid ? `Paused, ${formatDuration(pause.durationSeconds)}` : isBackground ? 'App backgrounded' : pause.category || 'Urge'}
           </Text>
           {!isValid && !isBackground && (
             <View className={`rounded-full px-2 py-0.5 ${isReturned ? 'bg-sage/15' : 'bg-rust/15'}`}>
-              <Text className={`text-xs font-semibold ${isReturned ? 'text-sage' : 'text-rust'}`}>
+              <Text className={`text-xs font-semibold ${isReturned ? 'text-sage-deep' : 'text-rust-deep'}`}>
                 {isReturned
                   ? pause.recalled ? 'Returned' : `Returned · ${pause.durationSeconds}s`
                   : 'Escaped'}
@@ -155,7 +155,7 @@ export function RepTimeline({ session }: { session: SessionData }) {
           <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: COLORS.rust }} />
           <Text className="flex-1 text-sm text-ink">{legacyRoute}</Text>
           <View className="rounded-full bg-rust/15 px-2 py-0.5">
-            <Text className="text-xs font-semibold text-rust">Escaped</Text>
+            <Text className="text-xs font-semibold text-rust-deep">Escaped</Text>
           </View>
         </View>
         <Text className="pt-1.5 pl-[18px] text-xs leading-4 text-ink-faint">Logged after the fact, no live pause data.</Text>
@@ -198,16 +198,16 @@ export function RepTimeline({ session }: { session: SessionData }) {
             />
           </View>
           <View className="relative mb-3 h-3">
-            <Text className="absolute left-0 text-[10px] text-ink-soft">Start</Text>
+            <Text className="absolute left-0 text-[10px] text-ink-soft-strong">Start</Text>
             {showTargetTick && (
               <Text
-                className="absolute -translate-x-1/2 text-[10px] text-ink-soft"
+                className="absolute -translate-x-1/2 text-[10px] text-ink-soft-strong"
                 style={{ left: `${Math.min(100, (targetSeconds / durationSeconds) * 100)}%` }}
               >
                 Target
               </Text>
             )}
-            <Text className="absolute right-0 text-[10px] text-ink-soft">End</Text>
+            <Text className="absolute right-0 text-[10px] text-ink-soft-strong">End</Text>
           </View>
         </>
       )}
@@ -220,10 +220,10 @@ export function RepTimeline({ session }: { session: SessionData }) {
           <View className="relative mb-4">
             <View className="absolute -left-[22px] top-[3px] h-2.5 w-2.5 rounded-full" style={{ backgroundColor: COLORS.rust }} />
             <View className="flex-row items-center gap-2">
-              <Text className="w-11 text-xs text-ink-soft">&mdash;</Text>
+              <Text className="w-11 text-xs text-ink-soft-strong">&mdash;</Text>
               <Text className="flex-1 text-sm text-ink">{legacyRoute}</Text>
               <View className="rounded-full bg-rust/15 px-2 py-0.5">
-                <Text className="text-xs font-semibold text-rust">Escaped</Text>
+                <Text className="text-xs font-semibold text-rust-deep">Escaped</Text>
               </View>
             </View>
             <Text className="pt-1.5 text-xs leading-4 text-ink-faint">Logged after the fact, no live pause data.</Text>

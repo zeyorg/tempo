@@ -479,7 +479,7 @@ export function Dashboard({
             <>
               <View className="mb-3 border-y border-rule/70 py-3">
                 <View className="flex-1">
-                  <Text className="text-xs font-semibold uppercase tracking-wide text-clay">Recovery suggested</Text>
+                  <Text className="text-xs font-semibold uppercase tracking-wide text-clay-deep">Recovery suggested</Text>
                   <Text className="mt-1 text-base font-semibold leading-5 text-ink-mute">{recoveryActionLine}</Text>
                 </View>
               </View>
@@ -639,7 +639,7 @@ export function Dashboard({
 
           {stamina.recentlySoftened && (!stamina.isMaxLvl || premium) && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
-              <Text className="text-center text-xs leading-5 text-sage">
+              <Text className="text-center text-xs leading-5 text-sage-deep">
                 Easing back to {formatDurationLabel(stamina.currentDurationTarget)}. Re-earn {formatDurationLabel(stamina.reachTarget)} when you're ready.
               </Text>
             </View>
@@ -647,7 +647,7 @@ export function Dashboard({
 
           {!stamina.recentlySoftened && stamina.consistentlyDrained && (
             <View className="mb-4 w-full rounded-lg border border-clay/30 bg-clay/10 px-3 py-2">
-              <Text className="text-center text-xs leading-5 text-clay">
+              <Text className="text-center text-xs leading-5 text-clay-deep">
                 Your last few reps left you drained. Try a shorter target or a recovery reset before pushing again.
               </Text>
             </View>
@@ -935,7 +935,7 @@ function ConsistencyChip({ label, compactLabel }: { label: string; compactLabel:
       className="flex-row items-center gap-1 rounded-full border border-clay/25 bg-paper px-2.5 py-1"
     >
       <CalendarDays size={13} color="#a37a4f" />
-      <Text className="text-xs font-semibold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
+      <Text className="text-xs font-semibold text-clay-deep" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
     </View>
   );
 }

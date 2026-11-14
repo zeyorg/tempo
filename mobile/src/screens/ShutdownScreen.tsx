@@ -57,7 +57,7 @@ export function ShutdownRitual({
 
       {closed && (
         <View className="mb-4 rounded-lg border border-sage/30 bg-sage/15 px-4 py-3">
-          <Text className="text-sm font-bold text-sage">Day closed. See you tomorrow.</Text>
+          <Text className="text-sm font-bold text-sage-deep">Day closed. See you tomorrow.</Text>
         </View>
       )}
 

@@ -27,7 +27,7 @@ export function SkillStageModal({
             <Text className="text-sm font-semibold text-ink">{stage.progressLabel}</Text>
           </View>
           <View className="mb-4 rounded-lg border border-sage/40 bg-sage/10 p-3">
-            <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-sage">Next action</Text>
+            <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-sage-deep">Next action</Text>
             <Text className="text-sm leading-5 text-ink">{stage.nextAction}</Text>
           </View>
           <MotionPressable onPress={onClose} className="min-h-12 items-center justify-center rounded-xl bg-ember px-4 py-3">

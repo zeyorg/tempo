@@ -101,7 +101,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
       {plan.badge && (
         <View style={{ position: 'absolute', top: 0, right: 26, zIndex: 1, transform: [{ translateY: -7 }] }}>
           <View className="rounded-full border border-sage/60 bg-paper px-2.5 py-0.5">
-            <Text className="text-xs font-medium tracking-wide text-sage" numberOfLines={1}>{plan.badge}</Text>
+            <Text className="text-xs font-medium tracking-wide text-sage-deep" numberOfLines={1}>{plan.badge}</Text>
           </View>
         </View>
       )}
@@ -279,7 +279,7 @@ export function PaywallView({
         {selectedOffer?.trialEligible && (
           <View className={`${compact ? 'mt-1.5' : 'mt-2'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-3 py-1`}>
             <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-            <Text className="text-xs font-bold text-sage">{copy.trialBadge}</Text>
+            <Text className="text-xs font-bold text-sage-deep">{copy.trialBadge}</Text>
             <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
           </View>
         )}

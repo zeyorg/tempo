@@ -62,7 +62,7 @@ const timer=setTimeout(()=>{console.error('FAIL timeout 5000ms');process.exit(1)
   // Production publishes the authority ref synchronously, not in a later effect.
   React.useEffect(()=>{const p=barrier.run(()=>storage.saveUserState(userState,ownerIdRef.current));writes.push(p);p.catch(e=>errors.push(e))},[userState]);
   const scope=bind(scopeCode,{snapshot:userState,rep,barrier,saveUserState:storage.saveUserState,pending:[],userStateRef,syncChallengeProgress,nextSemanticEditTime,stampLocalProfileEdits,latestProfileEditClock,reschedules:[]});
-  Object.assign(scope,{mergeRepSave,decideRepSavePublication,selectPendingRatingIntentForSave,ownerIdRef,persistenceBarrierRef,setUserStateRaw,userStateRef,userState,prepareUserState,applyDailyReminderReconciliation:()=>Promise.resolve(true)});
+  Object.assign(scope,{mergeRepSave,decideRepSavePublication,selectPendingRatingIntentForSave,ownerIdRef,persistenceBarrierRef,setUserStateRaw,userStateRef,userState,prepareUserState});
   if(kind==='boundary'){const captured=generation;Object.assign(scope,{isAccountBoundaryInProgress:()=>boundary,ratingOperationGuard:()=>generation===captured&&!boundary,setActiveSession:(...args)=>calls.push(['setActiveSession',...args]),navigate:(...args)=>calls.push(['navigate',...args])});latestScope=scope;}
   const save=bind(saveCode,scope),onAddCustomTag=bind(tagCode,{setUserState});rendered=userState;
   return React.createElement(RateSession,{activeSession:rep,preferences:userState.preferences,onSave:(...args)=>{saving=save(...args)},onAddCustomTag,onBack:()=>{},onDiscardRep:()=>{}});

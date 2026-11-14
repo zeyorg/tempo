@@ -839,7 +839,7 @@ export function SettingsView({
         >
           <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
             <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
-              <MotionPressable onPress={() => { setShowAdd(false); resetDraftState(); }} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
+              <MotionPressable onPress={() => { setShowAdd(false); resetDraftState(); }} accessibilityRole="button" accessibilityLabel="Back" className="h-11 w-11 items-center justify-center">
                 <ArrowLeft size={20} color={COLORS.ink} />
               </MotionPressable>
               <Text className="text-base font-bold text-ink">{editingRepId ? 'Edit scheduled rep' : 'Add scheduled rep'}</Text>
@@ -859,19 +859,19 @@ export function SettingsView({
               <SettingsLabel>Time</SettingsLabel>
               {Platform.OS === 'web' ? (
                 <View className="mb-5 flex-row items-center justify-center gap-3">
-                  <MotionPressable onPress={() => adjustTime(-1, 0)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                  <MotionPressable onPress={() => adjustTime(-1, 0)} className="h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
                     <Text className="text-lg text-ink">−h</Text>
                   </MotionPressable>
                   <Text className="text-2xl font-bold text-ink" style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}>
                     {String(draft.hour).padStart(2, '0')}:{String(draft.minute).padStart(2, '0')}
                   </Text>
-                  <MotionPressable onPress={() => adjustTime(1, 0)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                  <MotionPressable onPress={() => adjustTime(1, 0)} className="h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
                     <Text className="text-lg text-ink">+h</Text>
                   </MotionPressable>
-                  <MotionPressable onPress={() => adjustTime(0, -5)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                  <MotionPressable onPress={() => adjustTime(0, -5)} className="h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
                     <Text className="text-lg text-ink">−5</Text>
                   </MotionPressable>
-                  <MotionPressable onPress={() => adjustTime(0, 5)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                  <MotionPressable onPress={() => adjustTime(0, 5)} className="h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
                     <Text className="text-lg text-ink">+5</Text>
                   </MotionPressable>
                 </View>
@@ -1326,7 +1326,7 @@ export function SettingsView({
       />
       {savedVisible && (
         <View className="absolute bottom-6 self-center rounded-full border border-sage/30 bg-sage/15 px-4 py-2">
-          <Text className="text-xs font-bold text-sage">Saved</Text>
+          <Text className="text-xs font-bold text-sage-deep">Saved</Text>
         </View>
       )}
       <UpgradePaywallSheet

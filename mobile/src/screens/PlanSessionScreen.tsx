@@ -373,12 +373,12 @@ export function PlanSession({
   // One tone object drives all tank colours.
   // Scale: sage (easy) → clay (moderate) → ember (push) → rust (overdraw)
   const tankTone = tankOverdraw
-    ? { text: 'text-rust',  icon: '#c2380a', card: 'border-rust/30 bg-rust/10',   solid: 'bg-rust',  cost: 'bg-rust/40'  }
+    ? { text: 'text-rust-deep',  icon: '#c2380a', card: 'border-rust/30 bg-rust/10',   solid: 'bg-rust',  cost: 'bg-rust/40'  }
     : current.stop === 'Deep'
     ? { text: 'text-ember', icon: '#a33028', card: 'border-ember/25 bg-ember/10', solid: 'bg-ember', cost: 'bg-ember/40' }
     : current.stop === 'Shallow' || current.stop === 'Light'
-    ? { text: 'text-sage',  icon: '#5c8567', card: 'border-sage/30 bg-sage/10',   solid: 'bg-sage',  cost: 'bg-sage/40'  }
-    : { text: 'text-clay',  icon: '#a37a4f', card: 'border-clay/30 bg-clay/10',   solid: 'bg-clay',  cost: 'bg-clay/40'  };
+    ? { text: 'text-sage-deep',  icon: '#5c8567', card: 'border-sage/30 bg-sage/10',   solid: 'bg-sage',  cost: 'bg-sage/40'  }
+    : { text: 'text-clay-deep',  icon: '#a37a4f', card: 'border-clay/30 bg-clay/10',   solid: 'bg-clay',  cost: 'bg-clay/40'  };
 
   const openCustomDuration = () => setCustomDurationOpen(true);
 
@@ -649,7 +649,7 @@ export function PlanSession({
             {currentPct}% → {afterPct}% remaining
           </Text>
           {tankOverdraw && (
-            <Text className="text-xs font-bold uppercase tracking-wide text-rust">
+            <Text className="text-xs font-bold uppercase tracking-wide text-rust-deep">
               {tankEmpty ? 'Tank empty' : 'Tank near empty'}
             </Text>
           )}
@@ -741,7 +741,7 @@ export function PlanSession({
 
       {schedSaved && (
         <View className="mt-3 items-center rounded-full border border-sage/30 bg-sage/15 py-2">
-          <Text className="text-xs font-bold text-sage">Added to schedule</Text>
+          <Text className="text-xs font-bold text-sage-deep">Added to schedule</Text>
         </View>
       )}
 

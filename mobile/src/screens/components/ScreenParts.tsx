@@ -17,7 +17,7 @@ export function Chip<T extends string>({
 }) {
   return (
     <MotionPressable onPress={() => onPress(label)} className={'rounded-lg border px-3 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
-      <Text className={active ? 'font-semibold text-clay' : 'font-semibold text-ink-mute'}>{label}</Text>
+      <Text className={active ? 'font-semibold text-clay-deep' : 'font-semibold text-ink-mute'}>{label}</Text>
     </MotionPressable>
   );
 }
@@ -68,13 +68,13 @@ export function MetricCard({
       <Text className={'text-lg font-bold ' + (accent || 'text-ink')} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
         {value}
       </Text>
-      {caption && <Text className="mt-0.5 text-xs text-sage" numberOfLines={1}>{caption}</Text>}
+      {caption && <Text className="mt-0.5 text-xs text-sage-deep" numberOfLines={1}>{caption}</Text>}
     </View>
   );
 }
 
 export function CompletionReward({ kind }: { kind: 'complete' | 'return' }) {
-  return <AppText className="text-sage">{kind === 'return' ? 'Return saved.' : 'Rep saved.'}</AppText>;
+  return <AppText className="text-sage-deep">{kind === 'return' ? 'Return saved.' : 'Rep saved.'}</AppText>;
 }
 
 export function LogStat({ label, value, muted, accent }: { label: string; value: string; muted?: boolean; accent?: string }) {

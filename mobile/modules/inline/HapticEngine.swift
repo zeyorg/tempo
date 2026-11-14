@@ -1,10 +1,24 @@
 internal import ExpoModulesCore
 import CoreHaptics
+import Foundation
 
 class HapticEngine: Module {
   private var engine: CHHapticEngine?
   private var activePlayer: CHHapticPatternPlayer?
   private var supportsHaptics = false
+
+  // Core Haptics stops the engine on audio interruption, media-services reset,
+  // or when the system reclaims the haptic hardware. `stoppedHandler` is the
+  // documented place to restart it (P2-02), but an engine that stops again the
+  // moment it starts would otherwise restart forever, so attempts are
+  // budgeted: a fresh budget per play() call, at most maxRestartAttempts
+  // consecutive automatic retries. stateLock guards the budget and the player,
+  // because the stop callback arrives on a Core Haptics queue rather than the
+  // module's own.
+  private let stateLock = NSLock()
+  private var restartAttempts = 0
+  private static let maxRestartAttempts = 3
+  private static let restartDelay: TimeInterval = 0.25
 
   private func boot() {
     guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
@@ -12,12 +26,46 @@ class HapticEngine: Module {
     do {
       let e = try CHHapticEngine()
       e.resetHandler = { [weak self] in
+        // Media services were reset. The engine object is still valid, so a
+        // plain restart is enough; the old player is dead either way.
+        self?.clearPlayer()
         try? self?.engine?.start()
+      }
+      e.stoppedHandler = { [weak self] _ in
+        self?.scheduleRestart()
       }
       try e.start()
       engine = e
     } catch {
       supportsHaptics = false
+    }
+  }
+
+  private func clearPlayer() {
+    stateLock.lock()
+    activePlayer = nil
+    stateLock.unlock()
+  }
+
+  private func resetRestartBudget() {
+    stateLock.lock()
+    restartAttempts = 0
+    stateLock.unlock()
+  }
+
+  // Restarts a stopped engine off the stop callback, after a short delay so an
+  // interrupted audio session has settled. Gives up once the budget is spent
+  // instead of spinning; the next play() resets the budget and tries again.
+  private func scheduleRestart() {
+    clearPlayer()
+    stateLock.lock()
+    let attempt = restartAttempts
+    restartAttempts += 1
+    stateLock.unlock()
+    guard attempt < Self.maxRestartAttempts else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.restartDelay) { [weak self] in
+      guard let self, self.supportsHaptics, let engine = self.engine else { return }
+      try? engine.start()
     }
   }
 
@@ -34,15 +82,27 @@ class HapticEngine: Module {
 
   private func fire(_ events: [CHHapticEvent]) -> Bool {
     guard supportsHaptics, let engine else { return false }
-    try? activePlayer?.stop(atTime: CHHapticTimeImmediate)
+    // Each play() is an explicit user-visible moment, so it gets a fresh
+    // restart budget -- recovery can never loop without another play call.
+    resetRestartBudget()
+    stateLock.lock()
+    let player = activePlayer
+    stateLock.unlock()
+    try? player?.stop(atTime: CHHapticTimeImmediate)
     do {
       let pattern = try CHHapticPattern(events: events, parameters: [])
-      let player = try engine.makePlayer(with: pattern)
-      try player.start(atTime: CHHapticTimeImmediate)
-      activePlayer = player
+      let nextPlayer = try engine.makePlayer(with: pattern)
+      try nextPlayer.start(atTime: CHHapticTimeImmediate)
+      stateLock.lock()
+      activePlayer = nextPlayer
+      stateLock.unlock()
       return true
     } catch {
-      activePlayer = nil
+      clearPlayer()
+      // The engine may have been stopped without the stop callback landing
+      // (e.g. it stopped while the app was suspended). Recover for the next
+      // play instead of leaving haptics dead until the next app launch.
+      scheduleRestart()
       return false
     }
   }

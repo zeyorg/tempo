@@ -43,27 +43,94 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
 // same-process communication with consumePendingAction() below, not
 // cross-process. An App Group would only be needed if perform() ran in the
 // widget extension's process, which it doesn't.
-private let pendingActionKey = "tempo.pendingLiveActivityAction"
-// Correlates the pending action with the specific rep it was for, so a tap
-// that never got consumed (e.g. the app was killed, not just backgrounded)
-// can't leak into a later, unrelated rep on the next cold launch.
-private let pendingActionActivityIdKey = "tempo.pendingLiveActivityActionActivityId"
-// F-001: recorded alongside the action so a cold relaunch can credit/bank
-// focus time up to the moment the lock-screen button was actually tapped,
-// not up to whenever JS happens to come back and read it -- without this, a
-// native Pause is treated as having landed at relaunch (crediting false
-// extra focus time) and a native Resume loses every second between the tap
-// and relaunch.
-private let pendingActionAtMsKey = "tempo.pendingLiveActivityActionAtMs"
+//
+// P2-01: an ordered queue, not a single slot. Locking the phone and tapping
+// Pause then Resume before the app is relaunched used to overwrite the Pause,
+// so the rep lost both the pause block and the fact that focus stopped. Each
+// tap is appended with its own rep id and tap time and consumed oldest-first.
+// Bounded so a process that never returns cannot grow it without limit.
+private let pendingActionsKey = "tempo.pendingLiveActivityActions"
+private let maxPendingActions = 8
+// Single-slot keys written by builds before the queue existed. Read once as a
+// migration so an app update can't strand the user's last tap, then removed
+// by savePendingActions().
+private let legacyPendingActionKey = "tempo.pendingLiveActivityAction"
+private let legacyPendingActionActivityIdKey = "tempo.pendingLiveActivityActionActivityId"
+private let legacyPendingActionAtMsKey = "tempo.pendingLiveActivityActionAtMs"
+
+// One lock-screen tap. activityId keeps a tap from leaking into a later,
+// unrelated rep; atMs is when the button was actually tapped, so a cold
+// relaunch can credit/bank focus time up to that moment instead of whenever
+// JS happens to read it (F-001).
+private struct PendingLiveActivityAction: Codable {
+  let action: String
+  let activityId: String
+  let atMs: Double
+}
+
+// recordPendingAction() runs from the lock-screen intents while
+// consumePendingAction() runs on the JS thread; both do a read-modify-write of
+// the same UserDefaults blob, so the whole sequence is serialized.
+private let pendingActionLock = NSLock()
+
+private func loadPendingActions() -> [PendingLiveActivityAction] {
+  let defaults = UserDefaults.standard
+  if let data = defaults.data(forKey: pendingActionsKey),
+     let decoded = try? JSONDecoder().decode([PendingLiveActivityAction].self, from: data) {
+    return decoded
+  }
+  guard let action = defaults.string(forKey: legacyPendingActionKey),
+        let activityId = defaults.string(forKey: legacyPendingActionActivityIdKey) else {
+    return []
+  }
+  let atMs = (defaults.object(forKey: legacyPendingActionAtMsKey) as? Double)
+    ?? Date().timeIntervalSince1970 * 1000
+  return [PendingLiveActivityAction(action: action, activityId: activityId, atMs: atMs)]
+}
+
+private func savePendingActions(_ actions: [PendingLiveActivityAction]) {
+  let defaults = UserDefaults.standard
+  if actions.isEmpty {
+    defaults.removeObject(forKey: pendingActionsKey)
+  } else if let data = try? JSONEncoder().encode(actions) {
+    defaults.set(data, forKey: pendingActionsKey)
+  }
+  defaults.removeObject(forKey: legacyPendingActionKey)
+  defaults.removeObject(forKey: legacyPendingActionActivityIdKey)
+  defaults.removeObject(forKey: legacyPendingActionAtMsKey)
+}
+
+private func recordPendingAction(_ action: String, activityId: String) {
+  let entry = PendingLiveActivityAction(
+    action: action,
+    activityId: activityId,
+    atMs: Date().timeIntervalSince1970 * 1000
+  )
+  pendingActionLock.lock()
+  defer { pendingActionLock.unlock() }
+  var queue = loadPendingActions()
+  queue.append(entry)
+  if queue.count > maxPendingActions {
+    queue.removeFirst(queue.count - maxPendingActions)
+  }
+  savePendingActions(queue)
+}
 
 private func runningActivity(id: String) -> Activity<TempoLiveActivityAttributes>? {
   Activity<TempoLiveActivityAttributes>.activities.first { $0.id == id }
 }
 
-private func recordPendingAction(_ action: String, activityId: String) {
-  UserDefaults.standard.set(action, forKey: pendingActionKey)
-  UserDefaults.standard.set(activityId, forKey: pendingActionActivityIdKey)
-  UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000, forKey: pendingActionAtMsKey)
+// Drops any still-queued taps for an activity that is being ended. Their rep
+// is over, so keeping them would only leave stale entries behind (they could
+// never be applied -- consumePendingAction scopes by activity id).
+private func discardPendingActions(activityId: String) {
+  pendingActionLock.lock()
+  defer { pendingActionLock.unlock() }
+  let queue = loadPendingActions()
+  let remaining = queue.filter { $0.activityId != activityId }
+  if remaining.count != queue.count {
+    savePendingActions(remaining)
+  }
 }
 
 // Serializes every ContentState push for a given activity ID so concurrent
@@ -191,8 +258,30 @@ struct LogUrgeIntent: LiveActivityIntent {
 }
 
 class LiveActivity: Module {
-  // Maps activity ID → Activity so we can update/end it later
+  // Maps activity ID → Activity so we can update/end it later. Mutated from
+  // startActivity/endActivity/endOrphanedActivities (all AsyncFunctions) and
+  // read from updateActivity, so every access goes through the helpers below
+  // under one lock rather than touching the dictionary directly.
+  private let activitiesLock = NSLock()
   private var activities: [String: Any] = [:]
+
+  private func storeActivity(_ activity: Activity<TempoLiveActivityAttributes>) {
+    activitiesLock.lock()
+    activities[activity.id] = activity
+    activitiesLock.unlock()
+  }
+
+  private func storedActivity(id: String) -> Activity<TempoLiveActivityAttributes>? {
+    activitiesLock.lock()
+    defer { activitiesLock.unlock() }
+    return activities[id] as? Activity<TempoLiveActivityAttributes>
+  }
+
+  private func removeActivity(id: String) {
+    activitiesLock.lock()
+    activities[id] = nil
+    activitiesLock.unlock()
+  }
 
   func definition() -> ModuleDefinition {
     Name("LiveActivity")
@@ -203,23 +292,27 @@ class LiveActivity: Module {
     // only the best-effort staleDate re-render while backgrounded (TEM-252).
     Events("onPushToken")
 
-    // Reads and clears a pending action left by ResumeRepIntent/LogUrgeIntent's
-    // perform() above (a lock-screen button tap). Only returns it if it was
-    // recorded for THIS activityId -- an action left over from a rep that
-    // ended or whose app process was killed before it could be consumed must
-    // never apply to a later, unrelated rep. Returns { action, atMs } (action
-    // is "resume", "pause", or "urge"; atMs is when it was tapped, epoch
-    // milliseconds -- F-001), or nil.
+    // Reads and clears the OLDEST pending action left by
+    // ResumeRepIntent/LogUrgeIntent's perform() above (a lock-screen button
+    // tap), one per call, in tap order. Only returns entries recorded for
+    // THIS activityId -- actions left over from a rep that ended or whose app
+    // process was killed before they could be consumed must never apply to a
+    // later, unrelated rep. A Pause then Resume while the process was dead
+    // therefore yields "pause" first and "resume" on the next call, instead of
+    // the resume silently overwriting the pause. Returns { action, atMs }
+    // (action is "resume", "pause", or "urge"; atMs is when it was tapped,
+    // epoch milliseconds -- F-001), or nil.
     Function("consumePendingAction") { (activityId: String) -> [String: Any]? in
-      let defaults = UserDefaults.standard
-      let action = defaults.string(forKey: pendingActionKey)
-      let forActivityId = defaults.string(forKey: pendingActionActivityIdKey)
-      let atMs = defaults.object(forKey: pendingActionAtMsKey) as? Double
-      defaults.removeObject(forKey: pendingActionKey)
-      defaults.removeObject(forKey: pendingActionActivityIdKey)
-      defaults.removeObject(forKey: pendingActionAtMsKey)
-      guard forActivityId == activityId, let action = action else { return nil }
-      return ["action": action, "atMs": atMs ?? Date().timeIntervalSince1970 * 1000]
+      pendingActionLock.lock()
+      defer { pendingActionLock.unlock() }
+      let queue = loadPendingActions()
+      let forThisRep = queue.filter { $0.activityId == activityId }
+      // Persist only what's left for this rep. Everything else is a leftover
+      // from an ended or different rep and is dropped, matching the old
+      // single-slot clear.
+      savePendingActions(Array(forThisRep.dropFirst()))
+      guard let entry = forThisRep.first else { return nil }
+      return ["action": entry.action, "atMs": entry.atMs]
     }
 
     // Returns true if Live Activities are enabled on this device
@@ -279,7 +372,7 @@ class LiveActivity: Module {
         pushType: .token
       ) else { return nil }
 
-      activities[activity.id] = activity
+      storeActivity(activity)
 
       // Unmanaged on purpose: this sequence completes on its own once the
       // activity ends, so there's nothing to cancel -- matches how few
@@ -308,7 +401,7 @@ class LiveActivity: Module {
     // order into the serializer. JS still doesn't need to await it.
     AsyncFunction("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool, targetMinutes: Int, wrapUpBufferSeconds: Int) in
       guard #available(iOS 16.2, *) else { return }
-      guard let activity = (activities[activityId] as? Activity<TempoLiveActivityAttributes>) ?? runningActivity(id: activityId) else { return }
+      guard let activity = storedActivity(id: activityId) ?? runningActivity(id: activityId) else { return }
 
       let state = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date().addingTimeInterval(-Double(elapsedSeconds)),
@@ -346,8 +439,9 @@ class LiveActivity: Module {
     // ActivityKit keeps the real Activity alive independent of our process.
     AsyncFunction("endActivity") { (activityId: String) in
       guard #available(iOS 16.2, *) else { return }
-      guard let activity = (activities[activityId] as? Activity<TempoLiveActivityAttributes>) ?? runningActivity(id: activityId) else { return }
-      activities.removeValue(forKey: activityId)
+      guard let activity = storedActivity(id: activityId) ?? runningActivity(id: activityId) else { return }
+      removeActivity(id: activityId)
+      discardPendingActions(activityId: activityId)
       let final = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date(),
         isPaused: true,
@@ -376,7 +470,8 @@ class LiveActivity: Module {
     AsyncFunction("endOrphanedActivities") { (keepActivityId: String?) in
       guard #available(iOS 16.2, *) else { return }
       for activity in Activity<TempoLiveActivityAttributes>.activities where activity.id != keepActivityId {
-        activities.removeValue(forKey: activity.id)
+        removeActivity(id: activity.id)
+        discardPendingActions(activityId: activity.id)
         let final = TempoLiveActivityAttributes.ContentState(
           virtualStartDate: Date(),
           isPaused: true,

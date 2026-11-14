@@ -89,8 +89,8 @@ function getStatusPillClass(session: SessionData) {
   if (session.isManual) return 'border-rule bg-paper-lift text-ink-mute';
   const status = getRepStatus(session);
   if (status === 'failed') return 'border-ember/40 bg-ember/15 text-ember';
-  if (status === 'completed' || status === 'recovery') return 'border-sage/40 bg-sage/10 text-sage';
-  if (status === 'returned') return 'border-ember/40 bg-ember/10 text-clay';
+  if (status === 'completed' || status === 'recovery') return 'border-sage/40 bg-sage/10 text-sage-deep';
+  if (status === 'returned') return 'border-ember/40 bg-ember/10 text-clay-deep';
   return 'border-rule bg-paper-lift text-ink-mute';
 }
 
@@ -451,8 +451,8 @@ export function LogView({
                     const blocked = outcome === 'completed' && !cleanEditable;
                     const labels: Record<RepOutcome, string> = { completed: 'Clean', returned: 'Returned', failed: 'Escaped' };
                     const activeClass: Record<RepOutcome, string> = {
-                      completed: 'border-sage bg-sage/10 text-sage',
-                      returned: 'border-clay bg-clay/10 text-clay',
+                      completed: 'border-sage bg-sage/10 text-sage-deep',
+                      returned: 'border-clay bg-clay/10 text-clay-deep',
                       failed: 'border-ember bg-ember/15 text-ember',
                     };
                     return (

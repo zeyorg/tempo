@@ -25,7 +25,7 @@ test('F-006: owner-aware reminder reconciliation recomputes trained range from t
   const premiumTarget = capStaminaForPlan(getStaminaTracking(sessions), true).currentDurationTarget;
 
   const callbackStart = appRoot.indexOf('const applyReminderReconciliation = useCallback(');
-  const callbackEnd = appRoot.indexOf('const applyDailyReminderReconciliation', callbackStart);
+  const callbackEnd = appRoot.indexOf('const createCurrentReminderStateGetter', callbackStart);
   assert.ok(callbackStart >= 0 && callbackEnd > callbackStart, 'the reconciliation callback must exist');
   const reconcile = appRoot.slice(callbackStart, callbackEnd);
 

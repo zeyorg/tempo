@@ -21,8 +21,8 @@ This is the working audit tracker. `docs/release/ios-release-gate-map.md` remain
 | Level | Open | Closed | Notes |
 |---|---:|---:|---|
 | P0 release blockers | 4 | 3 | REL-01 and its three build checks remain |
-| P1 high | 5 | 9 | nine fixed, five open |
-| P2 backlog | 11 | 1 | P2-06 fixed |
+| P1 high | 2 | 12 | twelve fixed, two open |
+| P2 backlog | 5 | 11 | eleven fixed, five open |
 | Owner gates | 7 | 1 | O-07 decided |
 | Waived or accepted | 0 | 4 | recorded decisions |
 
@@ -30,9 +30,9 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 
 ## Next up
 
-1. Close `REL-01a`, `REL-01b`, and `REL-01c` by building, inspecting, and attaching the candidate. Code checks are green; this is the next external action.
-2. Close `DB-01` by running the pgTAP suites against a disposable database.
-3. Work the remaining P1 items: `AUTH-02`, `A11Y-01`, `DATA-01`, `SEC-01`.
+1. Build the final production candidate from the second-pass commit, inspect the archive, and attach it to version 1.0.
+2. Close `AUTH-02` (universal links, needs hosting) and `SEC-01` (scheduler secret rotation) if they remain in scope for 1.0.
+3. Decide whether `P2-05`, `P2-11`, `P2-14`, `P2-15`, and `P2-16` are accepted for 1.0 or deferred.
 
 ## Candidate snapshot
 
@@ -55,8 +55,8 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 - [ ] **REL-01 Build a fresh production candidate from current source and attach it to version 1.0**
   - Why: the attached build 34 is from 2026-10-21 and predates the Nov 8 to Nov 13 fixes. EAS records no git commit for it.
   - Evidence: ASC build 34 `preReleaseVersion` 0.1.0; EAS build 34 created 2026-10-21; submission uploaded build 34 on 2026-11-12.
-  - [ ] REL-01a: production EAS build from `main` finishes and records its commit and build number.
-  - [ ] REL-01b: archive inspection confirms the privacy manifest, Live Activity extension, Xcode 26 or later, iOS 26 SDK, and export answer.
+  - [ ] REL-01a: production EAS build from `main` finishes and records its commit and build number. Build 39 from `c767c0a` passed; a final build is pending after the second code pass.
+  - [ ] REL-01b: archive inspection confirms the privacy manifest, Live Activity extension, Xcode 26 or later, iOS 26 SDK, and export answer. Build 39 passed: app 1.0/39, widget 1.0/39, SDK 26.5.0, privacy manifests present, no microphone/motion/photo keys. Recheck on the final build.
   - [ ] REL-01c: build is attached to version 1.0 and the attachment reads back correctly.
 
 - [x] **REL-02 Align the marketing version with App Store Connect**
@@ -111,20 +111,23 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 - [x] **PERM-01 Remove unused permission strings**
   - `app.json:28` and `app.json:29` add motion and photo strings. `app.json:63` passes a microphone string to `expo-audio`, which writes `NSMicrophoneUsageDescription`.
   - Done when: the motion and photo keys are removed and `microphonePermission` is `false`.
+  - Closed: motion and photo keys removed, `microphonePermission` is `false`, and `expo-secure-store` now sets `faceIDPermission` to `false` because the app never calls SecureStore with biometric authentication.
 
 - [x] **CI-01 Add a test gate before OTA publishing**
   - `.github/workflows/eas-update-main.yml:34` runs `npm ci` and `eas update` for development and preview with no tests.
   - Done when: lint, test, test typecheck, and applicable E2E run before `eas update`.
 
-- [ ] **DB-01 Run the pgTAP RLS and entitlement suites on current migrations**
+- [x] **DB-01 Run the pgTAP RLS and entitlement suites on current migrations**
   - `supabase/README.md:153` says the suites are manual. Migrations changed on 2026-11-09.
   - Done when: the suites pass against a disposable database and the result is recorded here.
 
-- [ ] **A11Y-01 Fix contrast for sage and muted text**
+- [x] **A11Y-01 Fix contrast for sage and muted text**
   - `sage` is 3.76:1 on `paper`; `#867f78` is 3.54:1. Both are used at 10 to 12 px in Dashboard, Analytics, Log, and the tab bar.
   - Done when: the colors reach 4.5:1 at those sizes or the text is enlarged and rechecked.
+  - Closed: `sage-deep` is 5.90:1, `ink-soft-strong` is 4.92:1, `clay-deep` is 5.93:1, and `rust-deep` is 6.88:1 on paper; clay and rust text also clear 4.5:1 on their tinted pills. All small text uses these variants across Dashboard, Analytics, Log, Onboarding, Recovery, Rate, Plan, Timer, Settings, calendar, timeline, paywall, Focus Tank, level, achievement, and celebration surfaces. Fills, borders, icons, placeholders, and large display text keep `sage`, `clay`, `rust`, and `#867f78`.
+  - Remaining native follow-up: the iOS tab bar is 84 pt with Dynamic Type. Its label scaling and hit areas are Swift-side, so they were not changed here.
 
-- [ ] **DATA-01 Align the two Clean definitions**
+- [x] **DATA-01 Align the two Clean definitions**
   - `trainingMetrics.ts:150` allows Clean with no urge and no escape route. `isCleanRep` at `trainingMetrics.ts:51` also requires zero valid pauses.
   - Done when: Rate, personal bests, and achievements use one rule, or the difference is documented in the UI.
 
@@ -134,18 +137,22 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 
 ## P2 backlog
 
-- [ ] **P2-01** Single native action slot at `LiveActivity.swift:63` collapses pause then resume while the app is dead.
-- [ ] **P2-02** Add a `stoppedHandler` or restart path to `HapticEngine.swift:9` so haptics recover after an audio interruption.
-- [ ] **P2-03** Review the `DeviceLockState.swift:33` passcode heuristic against face-down locking.
-- [ ] **P2-04** Change `runtimeVersion` from `appVersion` to `fingerprint`, or bump it on native changes; configure OTA code signing.
+- [x] **P2-01** `LiveActivity.swift` now stores an ordered, bounded queue of pending taps with activity IDs and timestamps. Pause then Resume is preserved. The JS call sites still consume one action per foreground, so a queued Resume after a cold relaunch applies on the next foreground rather than immediately.
+- [x] **P2-02** `HapticEngine.swift` now has a `stoppedHandler` with a bounded restart (3 attempts, 0.25 s delay) and a fresh budget per `play()`. Device verification remains.
+- [x] **P2-03** `DeviceLockState.swift` seeds the locked flag on launch and rechecks protected-data availability on background. The passcode-less limit is documented; no public API closes it.
+- [x] **P2-04** `runtimeVersion` now uses `fingerprint`, so an OTA update cannot reach a binary with different native code. OTA code signing is still unconfigured and moves to `P2-14`.
 - [ ] **P2-05** Remove `expo-dev-client` from production builds at `app.json:51`.
 - [x] **P2-06** Removed the ignored `buildNumber: "17"` at `app.json:25`.
-- [ ] **P2-07** Remove or wire `applyDailyReminderReconciliation` at `AppRoot.tsx:1990`; only tests call it.
-- [ ] **P2-08** Document the hardcoded production APNs environment at `pushTokens.ts:26`.
-- [ ] **P2-09** Confirm the iOS 16.2 to 16.x lock-screen button gap at `TempoWidgetExtension.swift:272`.
-- [ ] **P2-10** Pin `react-native-purchases` instead of using a caret range.
+- [x] **P2-07** Removed the dead `applyDailyReminderReconciliation` callback and its dead tests. The full `applyReminderReconciliation` path remains.
+- [x] **P2-08** The production APNs environment at `pushTokens.ts:26` is correct for App Store and Ad Hoc builds. Only a local Xcode-signed sandbox run differs, and the comment says so.
+- [x] **P2-09** Confirmed intentional. Interactive lock-screen buttons require iOS 17 `Button(intent:)`; 16.2 to 16.x shows no dead controls, and the gate is commented.
+- [x] **P2-10** Pinned `react-native-purchases` to `10.15.0`; the package and lockfile root no longer use a caret range.
 - [ ] **P2-11** Create or verify the preview EAS environment so preview and beta builds receive the RevenueCat key.
-- [ ] **P2-12** Add an archive inspection check for the Hermes and expo-file-system privacy manifests after the first new production build.
+- [x] **P2-12** Build 39 contains the app, Hermes, and expo-file-system privacy manifests, plus the RevenueCat bundles. Recheck on the final build.
+- [x] **P2-13** The migration history now replays from an empty database. The platform `rls_auto_enable()` revoke is guarded, `drop table if exists` covers the removed beta-grant migration, and a new migration bounds session, planned-rep, category, and tombstone client clocks to `now() + 5 minutes`. All 34 migrations applied from empty; pgTAP 108/108 passed.
+- [ ] **P2-14** Configure OTA update code signing. The public certificate is tracked at `mobile/certs/tempo-updates.pem`, but the private key is not in the repo and `updates` has no `codeSigningCertificate` or `codeSigningMetadata`. Fingerprint gating now prevents cross-binary updates; signing is still unconfigured.
+- [ ] **P2-15** Scope `NSAllowsLocalNetworking` to development builds. It is needed for LAN development but ships in the production Info.plist. A conditional `app.config.js` is the smallest safe fix, but it adds build-config risk, so it was not changed in this pass.
+- [ ] **P2-16** Bound `profiles.client_edit_clocks` as well. It is written directly through PostgREST, not through an RPC, so the new clock ceiling does not cover it. A table check cannot call `now()`, so this needs a separate trigger or API change.
 
 ## Owner gates
 
@@ -167,23 +174,28 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 
 ## Work log
 
-- 2026-11-14: first fix pass on branch `claude/release-audit-fixes-20261114` (uncommitted). Closed `REL-02`, `TIM-01`, `TIM-02`, `PUR-01`, `PUR-02`, `AUTH-01`, `STO-01`, `STO-02`, `DEL-01`, `PERM-01`, `CI-01`, and `P2-06`. Full unit suite: 2663 passed, 0 failed. `npm run lint` and `npm run typecheck:tests` exit 0. The production build and archive inspection are not run.
+- 2026-11-14: first fix pass on branch `claude/release-audit-fixes-20261114`, committed as `c767c0a`. Closed `REL-02`, `TIM-01`, `TIM-02`, `PUR-01`, `PUR-02`, `AUTH-01`, `STO-01`, `STO-02`, `DEL-01`, `PERM-01`, `CI-01`, and `P2-06`. Full unit suite: 2663 passed, 0 failed. `npm run lint` and `npm run typecheck:tests` exit 0. Production build 39 started from `c767c0a`; archive inspection is pending.
 - 2026-11-14: owner decided to keep Featurebase in v1 and accept the UGC and age-rating risk (`FB-01`, `O-07`).
+- 2026-11-14: local pgTAP suites passed 108/108 against a disposable migrated database: entitlements 33, snapshot order 29, planned reps 46. A fresh empty-database replay needs the two shims noted in `P2-13`.
+- 2026-11-14: production build 39 from `c767c0a` finished. App 1.0/39, widget 1.0/39, SDK 26.5.0, minimum iOS 16.4 host and 16.2 widget, privacy manifests present in the app, Hermes, and expo-file-system bundles, no microphone/motion/photo keys. Archive inspection passed for `c767c0a`; a final build is pending after the second code pass.
+- 2026-11-14: UI backlog pass on `claude/release-audit-fixes-20261114`: onboarding paywall choice, trial-confirmation duplicate fine print, upgrade-plan status reset, `A11Y-01` small-text contrast including clay and rust, and 44 pt Settings back and time-adjuster targets. Focused tests pass; `npm run lint` exit 0.
+- 2026-11-14: migration replay and clock bounds: 34 migrations apply from empty, pgTAP 108/108, and a +1 day client clock is clamped for sessions, planned reps, categories, and tombstones. `profiles.client_edit_clocks` remains unbounded and is tracked as `P2-16`.
+- 2026-11-14: second code pass complete. Full unit suite 2674 passed, 0 failed; lint and test typecheck exit 0. Ready for the final production build.
 
 ## Evidence log
 
 | Date | Check | Result |
 |---|---|---|
 | 2026-11-14 | `npm run lint` | exit 0 |
-| 2026-11-14 | `npm test` | 2663 passed, 0 failed |
+| 2026-11-14 | `npm test` | 2674 passed, 0 failed |
 | 2026-11-14 | `npm run typecheck:tests` | exit 0 |
 | 2026-11-14 | `npm audit` | 0 vulnerabilities |
 | 2026-11-14 | `npx expo install --check` | dependencies up to date |
 | 2026-11-14 | Playwright E2E | 94 passed, 1 skipped, from TEM-332 on the same app code; not rerun |
 | 2026-11-14 | ASC and EAS reads | read-only; build 34 attached, uploaded 2026-11-12 |
-| not run | iOS build and archive | no current production build |
+| 2026-11-14 | Build 39 archive | app 1.0/39, widget 1.0/39, SDK 26.5.0, privacy manifests present, no microphone/motion/photo keys |
 | not run | Device matrix and sandbox purchase | owner waived for verification |
-| not run | Current pgTAP suites | manual, needs a disposable database |
+| 2026-11-14 | Local pgTAP suites | 108 passed, 0 failed: entitlements 33, snapshot order 29, planned reps 46 |
 
 ## Decision log
 

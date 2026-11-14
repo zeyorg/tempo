@@ -189,9 +189,9 @@ test('a session in the first hour after a spring-forward day is not pulled into 
 });
 
 test('focus tank capacity fill preserves threshold boundaries', () => {
-  assert.deepStrictEqual(getFocusTankCapacityFill(60), { tier: 'good', color: '#5c8567' });
-  assert.deepStrictEqual(getFocusTankCapacityFill(59), { tier: 'warm', color: '#a37a4f' });
-  assert.deepStrictEqual(getFocusTankCapacityFill(30), { tier: 'warm', color: '#a37a4f' });
-  assert.deepStrictEqual(getFocusTankCapacityFill(29), { tier: 'low', color: '#c2380a' });
-  assert.deepStrictEqual(getFocusTankCapacityFill(0), { tier: 'low', color: '#c2380a' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(60), { tier: 'good', color: '#5c8567', textColor: '#3d6648' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(59), { tier: 'warm', color: '#a37a4f', textColor: '#7a5533' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(30), { tier: 'warm', color: '#a37a4f', textColor: '#7a5533' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(29), { tier: 'low', color: '#c2380a', textColor: '#c2380a' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(0), { tier: 'low', color: '#c2380a', textColor: '#c2380a' });
 });

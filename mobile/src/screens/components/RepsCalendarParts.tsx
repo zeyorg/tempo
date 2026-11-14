@@ -291,7 +291,7 @@ export function RepsMonthSheet({
           <View>
           <View className="mb-1 flex-row">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
-              <Text key={`${letter}-${index}`} className="flex-1 text-center text-[11px] font-medium text-ink-soft">{letter}</Text>
+              <Text key={`${letter}-${index}`} className="flex-1 text-center text-[11px] font-medium text-ink-soft-strong">{letter}</Text>
             ))}
           </View>
           <View className="flex-row flex-wrap">
@@ -320,7 +320,7 @@ export function RepsMonthSheet({
                     ]}
                   >
                     <Text
-                      className={`text-base ${selected || heat === 3 ? 'font-semibold text-paper' : inMonth ? 'font-semibold text-ink' : 'font-normal text-ink-soft'}`}
+                      className={`text-base ${selected || heat === 3 ? 'font-semibold text-paper' : inMonth ? 'font-semibold text-ink' : 'font-normal text-ink-soft-strong'}`}
                       style={{ fontVariant: ['tabular-nums'] }}
                     >
                       {format(date, 'd')}

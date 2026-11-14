@@ -11,6 +11,7 @@ module.exports = {
         'ink-mute': '#2e2622',
         'ink-faint': '#3d3530',
         'ink-soft': '#867f78',
+        'ink-soft-strong': '#6f6860',
         rule: '#ddd4c4',
         'rule-soft': '#d1cabf',
         ember: '#a33028',
@@ -18,8 +19,9 @@ module.exports = {
         sage: '#5c8567',
         'sage-deep': '#3d6648',
         clay: '#a37a4f',
-        'clay-deep': '#845e3a',
+        'clay-deep': '#7a5533',
         rust: '#c2380a',
+        'rust-deep': '#9a2c06',
       },
       fontFamily: {
         sans: ['System'],

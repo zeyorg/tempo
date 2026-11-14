@@ -47,13 +47,14 @@ export function isEligibleCompletionSession(session: SessionData): boolean {
     isCountableFocusRep(session);
 }
 
-/** One rule for "Clean": a countable rep that completed with no urges, escape routes, or valid pauses. */
+/** One rule for "Clean": a countable rep that completed with no urges or escape routes.
+ *  A valid manual pause does not block Clean here, matching Rate, Log, and the rating
+ *  eligibility rule (see canSaveAsClean; TEM-318). */
 export function isCleanRep(session: SessionData): boolean {
   return (
     isCountableFocusRep(session) &&
     getRepStatus(session) === 'completed' &&
-    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
-    getValidPauseCount(session) === 0
+    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length)
   );
 }
 

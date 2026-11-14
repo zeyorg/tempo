@@ -126,7 +126,7 @@ export function RecoveryView({
       <View className="mb-6 rounded-lg border border-sage/25 bg-sage/10 p-4">
         <View className="mb-2 flex-row items-center gap-2">
           <Leaf size={17} color="#5c8567" />
-          <Text className="text-sm font-semibold text-sage">Recovery reset</Text>
+          <Text className="text-sm font-semibold text-sage-deep">Recovery reset</Text>
         </View>
         <Text
           className="text-2xl text-ink"
@@ -174,11 +174,11 @@ export function RecoveryView({
         <View className="mb-2 flex-row items-center justify-between">
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color="#5c8567" />
-            <Text className="text-xs font-bold uppercase tracking-wider text-sage">
+            <Text className="text-xs font-bold uppercase tracking-wider text-sage-deep">
               Focus Tank
             </Text>
           </View>
-          <Text className="text-base font-bold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="text-base font-bold text-sage-deep" style={{ fontVariant: ['tabular-nums'] }}>
             +{tankPreview.restoredPts} pts
           </Text>
         </View>
@@ -199,7 +199,7 @@ export function RecoveryView({
           <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {tankPreview.currentPct}% → {tankPreview.afterPct}% remaining
           </Text>
-          <Text className="text-xs font-semibold uppercase tracking-wide text-sage">
+          <Text className="text-xs font-semibold uppercase tracking-wide text-sage-deep">
             Restores capacity
           </Text>
         </View>

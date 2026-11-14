@@ -115,7 +115,7 @@ export function LevelUpSheet({
               </View>
 
               {payload.isMax ? (
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#5c8567' }}>Peak tier. No further advancement</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#3d6648' }}>Peak tier. No further advancement</Text>
               ) : (
                 <>
                   <Text style={{ fontSize: 12, color: '#2e2622', marginBottom: 8 }}>
@@ -143,7 +143,7 @@ export function LevelUpSheet({
                 }}
               >
                 <Zap size={13} color="#5c8567" fill="#5c8567" />
-                <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 17 }}>
+                <Text style={{ fontSize: 12, color: '#3d6648', flex: 1, lineHeight: 17 }}>
                   Your Focus Tank capacity just grew.
                 </Text>
               </View>

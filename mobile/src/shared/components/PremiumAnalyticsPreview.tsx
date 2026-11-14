@@ -158,7 +158,7 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
               <Trophy size={11} color={SAGE} />
               <Text className="text-xs font-bold text-ink" numberOfLines={1}>Longest clean rep</Text>
             </View>
-            <Text className="mt-0.5 text-xs font-bold text-sage" numberOfLines={1}>1 hr 32 min</Text>
+            <Text className="mt-0.5 text-xs font-bold text-sage-deep" numberOfLines={1}>1 hr 32 min</Text>
           </View>
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
             <View className="flex-row items-center gap-1.5">

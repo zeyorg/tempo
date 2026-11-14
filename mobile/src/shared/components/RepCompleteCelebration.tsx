@@ -328,7 +328,7 @@ export function RepCompleteCelebration({
                 <Text
                   className="text-center text-sm"
                   style={{
-                    color: stats.staminaLabelIsLevelProgress ? COLORS.ember : '#5c8567',
+                    color: stats.staminaLabelIsLevelProgress ? COLORS.ember : COLORS.sageDeep,
                     fontWeight: stats.staminaLabelIsLevelProgress ? '700' : '600',
                   }}
                 >
@@ -361,7 +361,7 @@ export function RepCompleteCelebration({
             <Text
               className="uppercase tracking-widest"
               style={{
-                color: stats.staminaLabelIsLevelProgress ? COLORS.ember : '#5c8567',
+                color: stats.staminaLabelIsLevelProgress ? COLORS.ember : COLORS.sageDeep,
                 fontSize: stats.staminaLabelIsLevelProgress ? 13 : 12,
                 fontWeight: stats.staminaLabelIsLevelProgress ? '800' : '700',
               }}

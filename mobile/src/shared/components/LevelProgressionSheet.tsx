@@ -290,7 +290,7 @@ export function LevelProgressionSheet({
                               </View>
                             </>
                           ) : (
-                            <Text style={{ fontSize: 14, fontWeight: '600', color: '#5c8567' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: '#3d6648' }}>
                               Peak tier. Keep training
                             </Text>
                           )}
@@ -310,7 +310,7 @@ export function LevelProgressionSheet({
                               }}
                             >
                               <Zap size={11} color="#5c8567" fill="#5c8567" />
-                              <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 16 }}>
+                              <Text style={{ fontSize: 12, color: '#3d6648', flex: 1, lineHeight: 16 }}>
                                 Focus Tank grows with your trained range
                               </Text>
                             </View>

@@ -171,6 +171,24 @@ test('a legacy Clean rep with a named escape route stays completed but not longe
   assert.strictEqual(metrics.longestCleanRep, 25);
 });
 
+// DATA-01: Clean is no urge and no escape route, the same rule Rate and Log use.
+// A valid manual pause does not block the clean metric or its achievement.
+test('a completed rep with a valid pause still counts toward longest clean rep', () => {
+  const pausedClean = session({
+    outcome: 'completed',
+    durationSeconds: 30 * 60,
+    targetDurationMinutes: 30,
+    pauses: [{ type: 'valid', startTime: Date.now() - 60_000, durationSeconds: 60 }],
+  });
+  const metrics = getFocusRepMetrics([pausedClean]);
+  const cleanAchievement = getAchievements([pausedClean]).find(achievement => achievement.id === 'clean-rep');
+
+  assert.strictEqual(metrics.completedReps, 1);
+  assert.strictEqual(metrics.longestCleanRep, 30);
+  assert.strictEqual(cleanAchievement?.unlocked, true);
+  assert.strictEqual(cleanAchievement?.progress, 1);
+});
+
 test('escaped outcome saves as failed', () => {
   const escaped = session({ outcome: 'failed', pauses: [] });
   assert.strictEqual(getRepStatus(escaped), 'failed');
@@ -1503,10 +1521,10 @@ test('getSessionProgressSignals: a rep saved Returned by override names a Return
   assert.ok(signals.some(signal => signal.startsWith('Return rep')), `signals: ${signals.join(' | ')}`);
 });
 
-test('getSessionProgressSignals: a completed rep with a valid pause is not clean', () => {
+test('getSessionProgressSignals: a completed rep with a valid pause is still clean', () => {
   const rep = session({
     outcome: 'completed',
     pauses: [{ type: 'valid', startTime: Date.now() - 1000, durationSeconds: 30 }],
   });
-  assert.ok(!getSessionProgressSignals(rep).some(s => s.startsWith('Clean rep')));
+  assert.ok(getSessionProgressSignals(rep).some(s => s.startsWith('Clean rep')));
 });

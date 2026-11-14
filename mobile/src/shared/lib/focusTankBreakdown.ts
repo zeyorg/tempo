@@ -33,10 +33,10 @@ export interface FocusTankBreakdown {
 
 export type FocusTankCapacityTier = 'good' | 'warm' | 'low';
 
-export function getFocusTankCapacityFill(remainingPercent: number): { tier: FocusTankCapacityTier; color: string } {
-  if (remainingPercent >= 60) return { tier: 'good', color: COLORS.sage };
-  if (remainingPercent >= 30) return { tier: 'warm', color: COLORS.clay };
-  return { tier: 'low', color: COLORS.rust };
+export function getFocusTankCapacityFill(remainingPercent: number): { tier: FocusTankCapacityTier; color: string; textColor: string } {
+  if (remainingPercent >= 60) return { tier: 'good', color: COLORS.sage, textColor: COLORS.sageDeep };
+  if (remainingPercent >= 30) return { tier: 'warm', color: COLORS.clay, textColor: COLORS.clayDeep };
+  return { tier: 'low', color: COLORS.rust, textColor: COLORS.rust };
 }
 
 export { getStartOfToday } from './dateTime';

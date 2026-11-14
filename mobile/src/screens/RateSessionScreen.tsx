@@ -375,8 +375,8 @@ export function RateSession({
               const active = selectedOutcome === o;
               const blocked = o === 'completed' && !cleanAllowed;
               const styles: Record<RepOutcome, { box: string; text: string }> = {
-                completed: { box: 'border-sage bg-sage/10', text: 'text-sage' },
-                returned: { box: 'border-clay bg-clay/10', text: 'text-clay' },
+                completed: { box: 'border-sage bg-sage/10', text: 'text-sage-deep' },
+                returned: { box: 'border-clay bg-clay/10', text: 'text-clay-deep' },
                 failed: { box: 'border-ember bg-ember/15', text: 'text-ember' },
               };
               const labels: Record<RepOutcome, string> = {
@@ -411,7 +411,7 @@ export function RateSession({
 
       {shouldShowOvertimeReassurance && (
         <View className="mb-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-3">
-          <Text className="text-sm font-semibold text-sage">Past target is okay.</Text>
+          <Text className="text-sm font-semibold text-sage-deep">Past target is okay.</Text>
           <Text className="mt-1 text-xs leading-4 text-ink-mute">
             Tempo kept counting until you chose to finish.
           </Text>
@@ -440,7 +440,7 @@ export function RateSession({
                   ? 'border-sage bg-sage/10'
                   : 'border-clay/30 bg-clay/5';
               const activeText =
-                e === 'Drained' ? 'text-ember' : e === 'Energized' ? 'text-sage' : 'text-ink';
+                e === 'Drained' ? 'text-ember' : e === 'Energized' ? 'text-sage-deep' : 'text-ink';
               return (
                 <MotionPressable
                   key={e}
@@ -631,7 +631,7 @@ export function RateSession({
               className="flex-row items-center gap-2 self-start rounded-full border border-clay/40 bg-clay/10 px-4 py-2"
             >
               <Plus size={13} color="#a37a4f" />
-              <Text className="text-sm font-semibold text-clay">Add an escape route</Text>
+              <Text className="text-sm font-semibold text-clay-deep">Add an escape route</Text>
             </MotionPressable>
           ) : (
             <View>
@@ -684,7 +684,7 @@ export function RateSession({
               className="flex-row items-center gap-2 self-start rounded-full border border-clay/40 bg-clay/10 px-4 py-2"
             >
               <Plus size={13} color="#a37a4f" />
-              <Text className="text-sm font-semibold text-clay">
+              <Text className="text-sm font-semibold text-clay-deep">
                 Label {urgePauses.length} urge{urgePauses.length === 1 ? '' : 's'}
               </Text>
             </MotionPressable>
@@ -724,7 +724,7 @@ export function RateSession({
                               (active ? 'border-clay bg-clay/15' : 'border-rule bg-paper-lift')
                             }
                           >
-                            <Text className={'text-sm font-semibold ' + (active ? 'text-clay' : 'text-ink-mute')}>
+                            <Text className={'text-sm font-semibold ' + (active ? 'text-clay-deep' : 'text-ink-mute')}>
                               {cat}
                             </Text>
                           </MotionPressable>
@@ -762,7 +762,7 @@ export function RateSession({
                 accessibilityState={{ selected: tags.includes(item) }}
                 className={'rounded-lg border px-3 py-2 ' + (tags.includes(item) ? 'border-sage bg-sage/10' : 'border-rule bg-paper-lift')}
               >
-                <Text className={'text-sm ' + (tags.includes(item) ? 'font-semibold text-sage' : 'text-ink-mute')}>{item}</Text>
+                <Text className={'text-sm ' + (tags.includes(item) ? 'font-semibold text-sage-deep' : 'text-ink-mute')}>{item}</Text>
               </MotionPressable>
             ))}
             {!addingTag && (

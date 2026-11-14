@@ -267,8 +267,9 @@ function BottomNavItem({
     transform: [{ translateY: -progress.value * 2 }],
   }));
 
+  // Label text needs 4.5:1 on paper; the icon stays #867f78, which clears the 3:1 graphics rule.
   const labelStyle = useAnimatedStyle(() => ({
-    color: interpolateColor(progress.value, [0, 1], ['#867f78', '#a33028']),
+    color: interpolateColor(progress.value, [0, 1], ['#6f6860', '#a33028']),
   }));
 
   return (

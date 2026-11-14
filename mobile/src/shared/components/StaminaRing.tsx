@@ -147,7 +147,7 @@ export function StaminaRing(props: StaminaRingProps) {
         <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>{hourBasedTarget ? 'range' : 'min range'}</Text>
         <View className="mt-2 items-center" style={{ maxWidth: progressMaxWidth }}>
           {isMaxLevel ? (
-            <Text className={nextLevelLocked ? 'text-center font-bold uppercase tracking-wide text-ember' : 'text-center font-bold uppercase tracking-wide text-sage'} style={{ fontSize: progressSize }}>{nextLevelLocked ? 'Premium unlocks Levels 5–9' : 'Top tier, keep training'}</Text>
+            <Text className={nextLevelLocked ? 'text-center font-bold uppercase tracking-wide text-ember' : 'text-center font-bold uppercase tracking-wide text-sage-deep'} style={{ fontSize: progressSize }}>{nextLevelLocked ? 'Premium unlocks Levels 5–9' : 'Top tier, keep training'}</Text>
           ) : (
             <Text className="text-center font-normal tracking-wide text-ink-faint" style={{ fontSize: progressSize, fontVariant: ['tabular-nums'] }}>
               {completionsHit}/{completionsRequired} · NEXT {formatDurationLabel(reachTarget).toUpperCase()}

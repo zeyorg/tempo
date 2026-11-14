@@ -380,10 +380,14 @@ export function Onboarding({
       track('paywall_dismissed', { surface: 'onboarding', plan: selectedPlan });
     }
     track('onboarding_completed');
+    // `onboardingPaywallChoice` has no reader left: Premium comes only from the
+    // RevenueCat entitlement (TEM-297). Record an explicit "free" dismissal, but
+    // omit the field after a purchase instead of storing "free" for a paid plan.
+    const storedPaywallChoice = choice === 'free' ? choice : undefined;
     onComplete(
       trainingFrequency ?? 3,
       escapeRoutes.length > 0 ? escapeRoutes : undefined,
-      choice,
+      storedPaywallChoice,
       trainingTimeChoice,
       focusGoal,
       archetypeResult.label,
@@ -698,9 +702,6 @@ export function Onboarding({
                   busy={billingStatus?.status === 'purchasing' || billingStatus?.status === 'refreshing_prices' || billingStatus?.status === 'restoring'}
                   onPress={handleAcceptTrialConfirmation}
                 />
-                <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
-                  {getPlanFinePrint(selectedPlan, selectedPlanOffer?.localizedPrice, selectedPlanOffer?.trialEligibility ?? 'unknown')}.
-                </Text>
                 {billingStatus && (
                   <Text accessibilityLiveRegion="polite" className="mt-2 text-center text-xs leading-4 text-ink-mute">
                     {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
@@ -1099,7 +1100,7 @@ function PaywallExitDrawer({
       <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
         <View className="flex-row items-start justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text className="text-xs font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-sage-deep">Premium is optional</Text>
             <Text
               className="mt-1 text-ink"
               style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30) }}
@@ -1325,7 +1326,7 @@ function TrialConfirmationStep({
       <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-4'} rounded-lg ${noChargeToday ? 'bg-sage/10' : 'bg-paper-lift'}`}>
         <View className="flex-row items-center gap-2">
           <ShieldCheck size={16} color={noChargeToday ? SAGE : trialEligibility === 'unknown' ? COLORS.inkSoft : EMBER} strokeWidth={2} />
-          <Text className={`text-sm font-bold ${noChargeToday ? 'text-sage' : trialEligibility === 'unknown' ? 'text-ink-mute' : 'text-ember'}`}>
+          <Text className={`text-sm font-bold ${noChargeToday ? 'text-sage-deep' : trialEligibility === 'unknown' ? 'text-ink-mute' : 'text-ember'}`}>
             {noChargeToday ? 'No charge today' : trialEligibility === 'unknown' ? 'Final price at checkout' : 'Billed today'}
           </Text>
         </View>
@@ -1888,7 +1889,7 @@ function GuidedRep({
         <View style={{ flex: 1 }}>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <Text
-              style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: surfReady ? '#5c8567' : '#a37a4f' }}
+              style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: surfReady ? '#3d6648' : '#7a5533' }}
               className="font-bold uppercase"
             >
               {surfReady ? 'Return moment' : 'Urge surf'}
@@ -1911,12 +1912,12 @@ function GuidedRep({
             </View>
 
             <Animated.Text
-              style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoft }]}
+              style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoftStrong }]}
               className="font-bold uppercase"
             >
               {surfReady ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
             </Animated.Text>
-            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }}>
+            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoftStrong, minHeight: 72 }}>
               {surfLeft > 10
                 ? 'Urge surf: breathe with the circle and ride it out.'
                 : surfLeft > 4
@@ -1933,7 +1934,7 @@ function GuidedRep({
             </Text>
             <View className="mb-4 flex-row justify-center">
               <View className="rounded-lg border border-clay bg-clay/15 px-4 py-2">
-                <Text className="text-sm font-semibold text-clay">{primaryRoute}</Text>
+                <Text className="text-sm font-semibold text-clay-deep">{primaryRoute}</Text>
               </View>
             </View>
             <Animated.View style={backPulseStyle}>

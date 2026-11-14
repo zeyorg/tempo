@@ -30,7 +30,7 @@ import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/pr
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { buildDevAnalyticsState } from '../shared/lib/devTools';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
-import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
+import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
 import { recordPendingIdleNudgeCancel, sweepPendingIdleNudgeCancels } from '../storage/idleNudgeReconciliation';
 import { getPendingReminderCancellation, hasPendingReminderCancellationInMemory, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { isReminderOwnerCurrent, ReminderOwnerSnapshot } from '../shared/lib/reminderOwnership';
@@ -2011,17 +2011,6 @@ function TempoApp() {
       return cancelled;
     });
   }, [recordReminderCancellationOutcome, hasPremiumEntitlement]);
-
-  // Narrowly-scoped equivalent for callers that only need to refresh the
-  // DAILY family (the trained-range refresh below) -- preserves any
-  // scheduled-rep reminders completely untouched, per the same
-  // confirmed-cancellation contract.
-  const applyDailyReminderReconciliation = useCallback((trainedRange: number, trainingDays?: number[], trainingTime?: string) => {
-    return reconcileDailyReminders(trainedRange, trainingDays, trainingTime).then(async cancelled => {
-      if (!cancelled) await recordReminderCancellationOutcome(false);
-      return cancelled;
-    });
-  }, [recordReminderCancellationOutcome]);
 
   // Captures the cache owner when a reminder reconciliation starts and returns
   // a getter that re-reads the live identity/boundary flags. A queued or

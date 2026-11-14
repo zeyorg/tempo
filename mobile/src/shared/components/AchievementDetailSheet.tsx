@@ -9,6 +9,7 @@ import { DISPLAY_FONT_BOLD } from '../lib/fonts';
 
 const RULE = '#ddd4c4';
 const INK_SOFT = '#867f78';
+const INK_SOFT_STRONG = '#6f6860';
 const INK_FAINT = '#3d3530';
 
 export function AchievementDetailSheet({
@@ -24,6 +25,7 @@ export function AchievementDetailSheet({
   const category = achievement ? ACHIEVEMENT_CATEGORY[achievement.id] : undefined;
   const image = achievement ? ACHIEVEMENT_IMAGES[achievement.id] : undefined;
   const accent = achievement?.unlocked ? category?.color ?? INK_SOFT : INK_SOFT;
+  const labelColor = achievement?.unlocked ? category?.textColor ?? INK_SOFT_STRONG : INK_SOFT_STRONG;
 
   return (
     <DraggableSheet
@@ -45,7 +47,7 @@ export function AchievementDetailSheet({
               fontSize: 12,
               fontWeight: '700',
               letterSpacing: 1.8,
-              color: accent,
+              color: labelColor,
               textTransform: 'uppercase',
               marginBottom: 16,
             }}

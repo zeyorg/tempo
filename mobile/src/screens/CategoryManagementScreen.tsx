@@ -68,7 +68,7 @@ function CategoryNameField({
         accessibilityLabel={atLimit
           ? `Maximum ${CATEGORY_NAME_MAX_LENGTH} characters reached`
           : `${CATEGORY_NAME_MAX_LENGTH - length} characters remaining`}
-        className={`mt-1 text-right text-xs ${atLimit ? 'text-clay' : 'text-ink-faint'}`}
+        className={`mt-1 text-right text-xs ${atLimit ? 'text-clay-deep' : 'text-ink-faint'}`}
       >
         {length}/{CATEGORY_NAME_MAX_LENGTH}
       </AppText>

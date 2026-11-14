@@ -1364,7 +1364,7 @@ export function TimerView({
             </Text>
             <View className="flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
               <CalendarDays size={18} color="#a37a4f" />
-              <Text className="text-base font-bold text-clay">{startBadge.consistencyLabel}</Text>
+              <Text className="text-base font-bold text-clay-deep">{startBadge.consistencyLabel}</Text>
             </View>
           </Animated.View>
         </Animated.View>
@@ -1423,15 +1423,15 @@ export function TimerView({
                   accessibilityLabel="Gave in to the urge. Logged as Escaped."
                   className="w-full min-h-24 items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-4"
                 >
-                  <Text className="text-base font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
-                  <Text className="text-xs text-clay/60 text-center mt-1">Logged as Escaped.</Text>
+                  <Text className="text-base font-semibold text-clay-deep text-center leading-5">Gave in to the urge</Text>
+                  <Text className="text-xs text-clay-deep text-center mt-1">Logged as Escaped.</Text>
                 </MotionPressable>
               </View>
             </Animated.View>
           ) : state === 'urge' ? (
             <Animated.View key="urge" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text
-                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
+                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#3d6648' : '#7a5533' }}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Return moment' : 'Urge surf'}
@@ -1460,13 +1460,13 @@ export function TimerView({
               </View>
 
               <Animated.Text
-                style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoft }]}
+                style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoftStrong }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoftStrong, minHeight: 72 }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -1529,7 +1529,7 @@ export function TimerView({
                     {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
                     {/* shortcut: adjustsFontSizeToFit is typed iOS-only in RN 0.86.2 and Android ignores minimumFontScale, so the 12px floor holds on iOS at default text size only; upgrade after the device check. */}
                     <Text
-                      className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}
+                      className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage-deep' : 'text-clay-deep')}
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       minimumFontScale={0.86}
@@ -1643,7 +1643,7 @@ export function TimerView({
                       accessibilityLabel="Finish rep"
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
                     >
-                      <Text className="text-sm font-semibold text-sage">Finish rep</Text>
+                      <Text className="text-sm font-semibold text-sage-deep">Finish rep</Text>
                     </MotionPressable>
                   ) : (
                     <MotionPressable
@@ -1659,7 +1659,7 @@ export function TimerView({
                   )}
                   {showSubSixtyWarning && !targetReached && (
                     <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_EXIT_MS)}>
-                      <Text className="mt-2 text-center text-xs text-clay">
+                      <Text className="mt-2 text-center text-xs text-clay-deep">
                         Under 60 s. This rep won't count toward your tally.
                       </Text>
                     </Animated.View>
@@ -1747,7 +1747,7 @@ export function TimerView({
                             <Text
                               className={
                                 'text-sm font-semibold ' +
-                                (active ? 'text-clay' : 'text-ink-faint')
+                                (active ? 'text-clay-deep' : 'text-ink-faint')
                               }
                             >
                               {cat}

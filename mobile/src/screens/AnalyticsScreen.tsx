@@ -94,6 +94,14 @@ const SKILL_STAGE_COLOR: Record<SkillStageId, string> = {
   endurance: RUST,
   recovery: TEAL,
 };
+const SKILL_STAGE_TEXT_COLOR: Record<SkillStageId, string> = {
+  awareness: COLORS.clayDeep,
+  delay: COLORS.sageDeep,
+  return: EMBER,
+  friction: COLORS.clayDeep,
+  endurance: COLORS.rustDeep,
+  recovery: COLORS.sageDeep,
+};
 const INK_MUTE = '#2e2622';
 const RULE = '#ddd4c4';
 const PROGRESS_FILL_DURATION_MS = 400;
@@ -485,7 +493,7 @@ export function AnalyticsView({
                   padding: 14,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: SKILL_STAGE_COLOR[currentStage.id], marginBottom: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: SKILL_STAGE_TEXT_COLOR[currentStage.id], marginBottom: 6 }}>
                   {currentStage.title}
                 </Text>
                 <Text style={{ fontSize: 13, lineHeight: 19, color: '#2e2622' }}>{currentStage.nextAction}</Text>
@@ -875,7 +883,7 @@ function StaminaCard({
           {Math.max(0, Math.round(focusTank.capacityPoints - focusTank.usedPoints))}/{Math.round(focusTank.capacityPoints)} pts left today
         </Text>
         {tankGrowsTomorrow && (
-          <Text className="mt-0.5 text-xs leading-4 text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="mt-0.5 text-xs leading-4 text-sage-deep" style={{ fontVariant: ['tabular-nums'] }}>
             {nextResetCapacity} pts after tomorrow's reset
           </Text>
         )}
@@ -1301,7 +1309,7 @@ function CommitmentCard({
     <Card className="mb-4">
       <View className="mb-2 flex-row items-center justify-between">
         <StatLabel className="mb-0">This week's commitment</StatLabel>
-        <Text className="text-xs font-bold" style={{ color: met ? TEAL : COLORS.inkSoft, fontVariant: ['tabular-nums'] }}>
+        <Text className="text-xs font-bold" style={{ color: met ? COLORS.sageDeep : COLORS.inkSoftStrong, fontVariant: ['tabular-nums'] }}>
           {trainingDaysThisWeek}/{target} days
         </Text>
       </View>
@@ -1602,7 +1610,7 @@ function DeltaChip({ m }: { m: TrendMetric }) {
   // Up is always a win; down is a setback except on volume, where lighter weeks are rest.
   const good = m.direction === 'up';
   const bad = m.direction === 'down' && m.key !== 'minutes';
-  const color = good ? TEAL : bad ? CLAY : COLORS.inkSoft;
+  const color = good ? COLORS.sageDeep : bad ? COLORS.clayDeep : COLORS.inkSoftStrong;
   const Icon = m.direction === 'up' ? TrendingUp : m.direction === 'down' ? TrendingDown : Minus;
   const magnitude =
     m.key === 'returnRate'
@@ -2013,7 +2021,7 @@ function AchievementBadge({ achievement, onPress }: { achievement: Achievement; 
         )}
       </View>
       <Text style={{ textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#1e1714' }} numberOfLines={2}>{achievement.title}</Text>
-      <Text style={{ marginTop: 2, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: achievement.unlocked ? category?.color : COLORS.inkSoft }} numberOfLines={1}>
+      <Text style={{ marginTop: 2, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: achievement.unlocked ? (category?.textColor ?? category?.color) : COLORS.inkSoftStrong }} numberOfLines={1}>
         {caption}
       </Text>
     </MotionPressable>
