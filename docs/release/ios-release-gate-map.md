@@ -1,5 +1,7 @@
 # iOS release gate map (TEM-333)
 
+This map is historical. The later release audit records that build 42 was submitted for App Review on 2026-11-14. See `docs/release/2026-11-14-ios-release-audit.md` for that submission record. Check App Store Connect for the current review state.
+
 ## App Store Connect update — 2026-11-12
 
 This dated overlay supersedes the older App Store Connect observations below; the other release-gate rows remain historical and need their own current evidence. A read-only API check after owner-authorized metadata work established:
