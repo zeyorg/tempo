@@ -1564,6 +1564,8 @@ function GuidedRep({
 }) {
   const reduceMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const ringSize = Math.min(300, width - insets.left - insets.right - 48);
   const [phase, setPhase] = useState<GuidedPhase>('intro');
   const [elapsed, setElapsed] = useState(0);
   const [surfLeft, setSurfLeft] = useState(GUIDED_SURF_SECONDS);
@@ -1805,10 +1807,11 @@ function GuidedRep({
       {phase === 'running' && (
         <View style={{ flex: 1 }}>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
-              <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
+            <View style={{ width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' }}>
+              <GuidedProgressRing size={ringSize} elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Animated.View style={pulseStyle}>
                 <Text
+                  maxFontSizeMultiplier={1.15}
                   style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: COLORS.ink }}
                   numberOfLines={1}
                 >
@@ -1843,8 +1846,11 @@ function GuidedRep({
           />
           {/* Banner + dimmed rep grouped and centered so they read as one beat — no orphaned text
               up top, no dead gap. The copy names what's happening: a distraction pulling you off. */}
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
-            <Animated.View style={[bannerStyle, { alignItems: 'center', marginBottom: 26 }]}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Animated.View style={[bannerStyle, { alignItems: 'center', marginBottom: 26, paddingHorizontal: 12 }]}>
               <Text className="text-center text-2xl font-semibold text-ink">An urge hit</Text>
               <Text className="mt-2 max-w-[300px] text-center text-sm leading-5 text-ink-mute">
                 {primaryRoute} is pulling you away from your rep.
@@ -1854,20 +1860,21 @@ function GuidedRep({
             {/* The calm rep, now dimmed and jolted: it destabilizes but does not vanish. */}
             <Animated.View
               testID="guided-urge-timer"
-              style={[ringJoltStyle, repDimStyle, { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }]}
+              style={[ringJoltStyle, repDimStyle, { width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' }]}
             >
-              <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
+              <GuidedProgressRing size={ringSize} elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Text
+                maxFontSizeMultiplier={1.15}
                 style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: COLORS.ink }}
                 numberOfLines={1}
               >
                 {formatClock(Math.max(0, remaining))}
               </Text>
             </Animated.View>
-          </View>
+          </ScrollView>
 
           {/* The filled action makes the tutorial's next step clear. */}
-          <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+          <View style={{ paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) }}>
             <Text className="mb-3 text-center text-sm leading-6 text-ink-mute">
               When you feel the pull, tap below.
             </Text>
@@ -1887,7 +1894,10 @@ function GuidedRep({
 
       {phase === 'surf' && (
         <View style={{ flex: 1 }}>
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}
+          >
             <Text
               style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: surfReady ? '#3d6648' : '#7a5533' }}
               className="font-bold uppercase"
@@ -1896,7 +1906,7 @@ function GuidedRep({
             </Text>
 
             {/* Fixed container reserves space for the orb's 1.18 scale (220 → ~260) */}
-            <View style={{ width: 264, height: 264, alignItems: 'center', justifyContent: 'center' }}>
+            <View testID="guided-surf-orb" style={{ width: 264, height: 264, alignItems: 'center', justifyContent: 'center' }}>
               <Animated.View
                 style={[
                   urgeBreathStyle,
@@ -1904,6 +1914,7 @@ function GuidedRep({
                 ]}
               >
                 <Text
+                  maxFontSizeMultiplier={1.15}
                   style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80Tight, fontWeight: '300', color: surfReady ? '#5c8567' : COLORS.ink }}
                 >
                   {surfLeft}s
@@ -1926,9 +1937,9 @@ function GuidedRep({
                     ? 'Almost gone. Let it break.'
                     : "Tap I'm back to return to your rep."}
             </Text>
-          </View>
+          </ScrollView>
 
-          <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+          <View style={{ paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) }}>
             <Text className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
               Your pull
             </Text>
@@ -1982,15 +1993,16 @@ function GuidedRep({
 // Faithful copy of TimerScreen's TimerProgressRing (focus accent only). Halo inner
 // edge stays pinned to the track's outer edge while it breathes outward.
 function GuidedProgressRing({
+  size,
   elapsed,
   targetSeconds,
   haloPhase,
 }: {
+  size: number;
   elapsed: number;
   targetSeconds: number;
   haloPhase: SharedValue<number>;
 }) {
-  const size = 300;
   const stroke = 9;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;

@@ -1446,6 +1446,7 @@ export function TimerView({
                   ]}
                 >
                   <Text
+                    maxFontSizeMultiplier={1.15}
                     style={{
                       fontFamily: DISPLAY_FONT,
                       fontVariant: ['tabular-nums'],
@@ -1491,6 +1492,7 @@ export function TimerView({
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
+                      maxFontSizeMultiplier={1.15}
                       style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
                       className="text-ink"
                       numberOfLines={1}
@@ -1984,6 +1986,7 @@ function CountdownDisplay({
     <Animated.View style={pulseStyle}>
       {short ? (
         <Text
+          maxFontSizeMultiplier={1.15}
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, textAlign: 'center' }}
           numberOfLines={1}
         >
@@ -1991,6 +1994,7 @@ function CountdownDisplay({
         </Text>
       ) : (
         <Text
+          maxFontSizeMultiplier={1.15}
           // No lineHeight/paddingBottom here (unlike the short branch above)
           // -- those were tuned to visually center the FULL 80pt render, but
           // adjustsFontSizeToFit only shrinks the glyphs, not an explicit

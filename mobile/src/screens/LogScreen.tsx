@@ -1,6 +1,6 @@
 import { START_BLOCK_COPY, type StartRepBlock } from '../shared/lib/startRepGate';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Slider from '@react-native-community/slider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -866,6 +866,8 @@ function FilterSheet({
   onLockedCategoryPress: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.2;
   return (
     <DraggableSheet
       visible={visible}
@@ -874,14 +876,16 @@ function FilterSheet({
       presentInModal
       backdropColor="rgba(30, 23, 20, 0.25)"
       containerStyle={styles.sheetRoot}
-      sheetStyle={{ ...styles.sheetPanel, paddingBottom: Math.max(12, insets.bottom) }}
+      sheetStyle={{ ...styles.sheetPanel, ...(largeText ? { height: '88%', maxHeight: '88%' } : {}), paddingBottom: Math.max(12, insets.bottom) }}
       grip={(
-          <View className="mb-2 flex-row items-center justify-between">
-            <View>
+          <View className="mb-2 flex-row items-center justify-between gap-2">
+            <View className="min-w-0 flex-1">
+              {!largeText && <>
               <Text className="text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Filter history</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">Applies to completed history.</Text>
+              </>}
             </View>
-            <View className="flex-row items-center gap-1">
+            <View className="shrink-0 flex-row items-center gap-1">
               <MotionPressable
                 onPress={onClear}
                 accessibilityRole="button"
@@ -911,6 +915,12 @@ function FilterSheet({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {largeText && (
+              <View className="mb-2">
+                <Text className="text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Filter history</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Applies to completed history.</Text>
+              </View>
+            )}
             <LogFilterBar value={filter} onChange={onFilterChange} />
             <LogOutcomeFilterBar value={outcomeFilter} onChange={onOutcomeChange} />
             <LogDurationFilterSlider value={durationFilter} onChange={onDurationChange} />
@@ -923,12 +933,12 @@ function FilterSheet({
               premium={premium}
               onLockedPress={onLockedCategoryPress}
             />
+            {activeCount > 0 && <Text className="mt-2 text-xs text-ink-mute">{activeSummary}</Text>}
           </ScrollView>
 
           <View className="mt-2">
-            <View className="mb-2 min-h-8 flex-row items-center justify-between rounded-xl bg-rule/35 px-3">
+            <View className="mb-2 min-h-8 flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl bg-rule/35 px-3 py-1">
               <Text className="text-xs font-semibold text-ink">{activeCount} active {activeCount === 1 ? 'filter' : 'filters'}</Text>
-              <Text className="max-w-[65%] text-right text-xs text-ink-mute" numberOfLines={1}>{activeSummary || 'No active filters'}</Text>
             </View>
             <Button variant="primary" onPress={onClose}>Show results</Button>
           </View>
@@ -981,10 +991,12 @@ const styles = StyleSheet.create({
 });
 
 function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter: LogFilter) => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.2;
   return (
-    <View className="flex-row items-start gap-2 border-b border-rule py-1.5" accessibilityRole="tablist">
-      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Type</Text>
-      <View className="flex-1 flex-row gap-1">
+    <View className={`gap-2 border-b border-rule py-1.5 ${stacked ? '' : 'flex-row items-start'}`} accessibilityRole="tablist">
+      <Text className={`text-[15px] text-ink ${stacked ? '' : 'w-[88px] shrink-0 pt-1.5'}`} style={{ fontFamily: DISPLAY_FONT_BOLD }}>Type</Text>
+      <View className={stacked ? 'flex-row flex-wrap gap-1' : 'flex-1 flex-row gap-1'}>
         {LOG_FILTERS.map(filter => {
           const active = value === filter;
           return (
@@ -995,7 +1007,7 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
               accessibilityState={{ selected: active }}
               accessibilityLabel={LOG_FILTER_LABELS[filter]}
               hitSlop={{ top: 6, bottom: 6 }}
-              className={`min-h-8 flex-1 items-center justify-center rounded-full border px-1 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+              className={`min-h-8 items-center justify-center rounded-full border ${stacked ? 'px-2' : 'flex-1 px-1'} ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
             >
               <Text className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
                 {LOG_FILTER_LABELS[filter]}
@@ -1010,10 +1022,12 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
 
 // One selected treatment for every group: solid ember with paper text. The label carries the outcome meaning.
 function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onChange: (f: LogOutcomeFilter) => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.2;
   return (
-    <View className="flex-row items-start gap-2 border-b border-rule py-1.5" accessibilityRole="tablist">
-      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Outcome</Text>
-      <View className="flex-1 flex-row gap-1">
+    <View className={`gap-2 border-b border-rule py-1.5 ${stacked ? '' : 'flex-row items-start'}`} accessibilityRole="tablist">
+      <Text className={`text-[15px] text-ink ${stacked ? '' : 'w-[88px] shrink-0 pt-1.5'}`} style={{ fontFamily: DISPLAY_FONT_BOLD }}>Outcome</Text>
+      <View className={stacked ? 'flex-row flex-wrap gap-1' : 'flex-1 flex-row gap-1'}>
         {LOG_OUTCOME_FILTERS.map(f => {
           const active = value === f;
           return (
@@ -1024,9 +1038,9 @@ function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onC
               accessibilityState={{ selected: active }}
               accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
               hitSlop={{ top: 6, bottom: 6 }}
-              className={`min-h-8 flex-1 items-center justify-center rounded-full border px-1 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+              className={`min-h-8 items-center justify-center rounded-full border ${stacked ? 'px-2' : 'flex-1 px-1'} ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
             >
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
+              <Text numberOfLines={stacked ? undefined : 1} adjustsFontSizeToFit={!stacked} minimumFontScale={0.75} className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
                 {LOG_OUTCOME_FILTER_LABELS[f]}
               </Text>
             </MotionPressable>
@@ -1146,10 +1160,12 @@ function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFil
 
 
 function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onChange: (f: LogEffortFilter) => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.2;
   return (
-    <View className="flex-row items-start gap-2 border-b border-rule py-1.5" accessibilityRole="tablist">
-      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Effort</Text>
-      <View className="flex-1 flex-row justify-between">
+    <View className={`gap-2 border-b border-rule py-1.5 ${stacked ? '' : 'flex-row items-start'}`} accessibilityRole="tablist">
+      <Text className={`text-[15px] text-ink ${stacked ? '' : 'w-[88px] shrink-0 pt-1.5'}`} style={{ fontFamily: DISPLAY_FONT_BOLD }}>Effort</Text>
+      <View className={stacked ? 'flex-row flex-wrap gap-1' : 'flex-1 flex-row justify-between'}>
         {LOG_EFFORT_FILTERS.map(f => {
           const active = value === f;
           return (
@@ -1185,10 +1201,12 @@ function LogTagFilterBar({
   tags?: ReflectionTag[];
 }) {
   const tagList = tags ?? REFLECTION_TAGS;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.2;
   return (
-    <View className="flex-row items-start gap-2 border-b border-rule py-1.5">
-      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Reflection tags</Text>
-      <View className="flex-1 flex-row flex-wrap gap-1">
+    <View className={`gap-2 border-b border-rule py-1.5 ${stacked ? '' : 'flex-row items-start'}`}>
+      <Text className={`text-[15px] text-ink ${stacked ? '' : 'w-[88px] shrink-0 pt-1.5'}`} style={{ fontFamily: DISPLAY_FONT_BOLD }}>Reflection tags</Text>
+      <View className={stacked ? 'flex-row flex-wrap gap-1' : 'flex-1 flex-row flex-wrap gap-1'}>
         {tagList.map(tag => {
           const active = value.includes(tag);
           return (
@@ -1225,15 +1243,17 @@ function LogCategoryFilterBar({
   premium: boolean;
   onLockedPress: () => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.2;
   if (!premium) {
     return (
-      <View className="flex-row items-center gap-2 py-1.5">
-        <Text className="w-[88px] shrink-0 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Category</Text>
+      <View className={`gap-2 py-1.5 ${stacked ? '' : 'flex-row items-center'}`}>
+        <Text className={`text-[15px] text-ink ${stacked ? '' : 'w-[88px] shrink-0'}`} style={{ fontFamily: DISPLAY_FONT_BOLD }}>Category</Text>
         <MotionPressable
           onPress={onLockedPress}
           accessibilityRole="button"
           accessibilityLabel="Unlock category filter with Premium"
-          className="min-h-10 flex-1 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-3 py-2"
+          className={`min-h-10 flex-row flex-wrap items-center justify-between gap-x-2 rounded-xl border border-rule bg-paper-lift px-3 py-2 ${stacked ? '' : 'flex-1'}`}
         >
           <Text className="text-sm font-semibold text-ink-mute">Filter by project</Text>
           <Text className="text-xs font-bold uppercase tracking-wide text-ember">Premium</Text>
@@ -1243,9 +1263,9 @@ function LogCategoryFilterBar({
   }
 
   return (
-    <View className="flex-row items-start gap-2 py-1.5">
-      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Category</Text>
-      <View className="flex-1 flex-row flex-wrap gap-1.5">
+    <View className={`gap-2 py-1.5 ${stacked ? '' : 'flex-row items-start'}`}>
+      <Text className={`text-[15px] text-ink ${stacked ? '' : 'w-[88px] shrink-0 pt-1.5'}`} style={{ fontFamily: DISPLAY_FONT_BOLD }}>Category</Text>
+      <View className={stacked ? 'flex-row flex-wrap gap-1' : 'flex-1 flex-row flex-wrap gap-1.5'}>
         <CategoryFilterChip label="Any" active={!value} onPress={() => onChange(null)} />
         {categories.map(category => (
           <CategoryFilterChip
