@@ -43,17 +43,17 @@ export function DurationPickerSheet({ visible, initialMinutes, onConfirm, onCanc
       sheetClassName="rounded-t-3xl border border-rule bg-paper-lift px-5"
       sheetStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(20, insets.bottom + 12), backgroundColor: COLORS.paperLift, borderColor: COLORS.rule, borderWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}
     >
-      <View className="mb-2 flex-row items-center justify-between">
+      <View className="mb-2 items-center">
+        <Text className="text-center text-lg font-bold text-ink">Custom duration</Text>
+        <Text className="mt-0.5 text-center text-sm text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(selectedDuration)}</Text>
+        {hasLegacyDuration ? (
+          <Text className="mt-1 text-center text-xs text-ink-faint">Choose a five-minute value to change it.</Text>
+        ) : null}
+      </View>
+      <View className="mb-2 flex-row flex-wrap justify-between gap-x-2">
         <MotionPressable onPress={onCancel} accessibilityRole="button" accessibilityLabel="Cancel" className="min-h-11 min-w-16 justify-center">
           <Text className="text-base font-semibold text-ink-mute">Cancel</Text>
         </MotionPressable>
-        <View className="items-center">
-          <Text className="text-lg font-bold text-ink">Custom duration</Text>
-          <Text className="mt-0.5 text-sm text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(selectedDuration)}</Text>
-          {hasLegacyDuration ? (
-            <Text className="mt-1 text-center text-xs text-ink-faint">Choose a five-minute value to change it.</Text>
-          ) : null}
-        </View>
         <MotionPressable onPress={() => onConfirm(selectedDuration)} accessibilityRole="button" accessibilityLabel="Done" className="min-h-11 min-w-16 items-end justify-center">
           <Text className="text-base font-bold text-ember">Done</Text>
         </MotionPressable>

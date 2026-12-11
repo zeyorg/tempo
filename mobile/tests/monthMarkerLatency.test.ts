@@ -16,6 +16,7 @@ test('month markers are computed only while the month sheet is open', () => {
     React: { createElement: () => null },
     getMonthGridDayKeys: () => [],
     useSafeAreaInsets: () => ({ bottom: 0 }),
+    useCalendarGridBleed: () => 0,
     dayKeyToLocalNoonDate: () => new Date(), format: () => '',
     DraggableSheet: null, ScrollView: null, View: null, Text: null, MotionPressable: null,
     X: null, IconCircle: null, ChevronLeft: null, ChevronRight: null, LegendDot: null,

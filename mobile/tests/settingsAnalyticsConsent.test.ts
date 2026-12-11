@@ -15,8 +15,8 @@ const { ANALYTICS_CONSENT_UI_ENABLED } = require('../src/shared/constants/postho
 };
 const settingsSource = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
 
-test('analytics consent disclosure stays gated off by default', () => {
-  assert.strictEqual(ANALYTICS_CONSENT_UI_ENABLED, false);
+test('analytics consent disclosure is enabled', () => {
+  assert.strictEqual(ANALYTICS_CONSENT_UI_ENABLED, true);
   assert.ok(settingsSource.includes('ANALYTICS_CONSENT_UI_ENABLED && ('), 'consent section is guarded by the explicit flag');
 });
 

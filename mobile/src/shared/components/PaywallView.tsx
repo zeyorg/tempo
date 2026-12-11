@@ -156,7 +156,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress, disabled = 
         accessibilityState={{ disabled, busy }}
         disabled={disabled}
         onPress={onPress}
-        style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
+        style={{ minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
       >
         <Text className={`text-center text-lg ${purchase ? 'font-semibold' : 'font-bold'} text-paper`} style={{ marginHorizontal: 24 }}>{label}</Text>
         <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
@@ -197,11 +197,12 @@ export function PaywallView({
   continueLabel?: string;
   includeBottomInset?: boolean;
 }) {
-  const { height } = useWindowDimensions();
+  const { height, width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   const reduceMotion = useReducedMotionPreference();
   const compact = height < 1000;
+  const stackFooter = width < 360 || fontScale > 1.2;
   const [showWeeklyShortcut, setShowWeeklyShortcut] = useState(true);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -234,15 +235,15 @@ export function PaywallView({
         scrollEventThrottle={16}
       >
       {/* Header: logo + close */}
-      <View className={`${compact ? 'mb-2.5' : 'mb-4'} flex-row items-center justify-between`}>
-        <View className="flex-row items-center">
+      <View className={`${compact ? 'mb-2.5' : 'mb-4'} flex-row items-start justify-between`}>
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center">
           <View
             className="items-center justify-center"
             style={{ width: compact ? 56 : 80, height: compact ? 52 : 64, marginLeft: -8, marginRight: 0 }}
           >
             <TempoLogo size={compact ? 34 : 40} />
           </View>
-          <View className="flex-row items-baseline gap-2">
+          <View className="max-w-full flex-row flex-wrap items-baseline gap-2">
             <Text
               className="text-ink"
               style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30), paddingBottom: 1 }}
@@ -259,7 +260,7 @@ export function PaywallView({
           accessibilityRole="button"
           accessibilityLabel="Close"
           hitSlop={12}
-          className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift`}
+          className="h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper-lift"
         >
           <X size={18} color={COLORS.inkSoft} strokeWidth={2} />
         </MotionPressable>
@@ -326,7 +327,7 @@ export function PaywallView({
       </ScrollView>
 
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={stackFooter ? { alignItems: 'stretch' } : { flexDirection: 'row', alignItems: 'center' }}>
         <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 1, flexShrink: 1 }} nestedScrollEnabled>
         <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
           {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligibility ?? 'unknown')}.
@@ -345,7 +346,7 @@ export function PaywallView({
             }}
             accessibilityRole="button"
             accessibilityLabel="See weekly plan"
-            style={{ minHeight: 44, justifyContent: 'center', marginLeft: 8 }}
+            style={{ minHeight: 44, justifyContent: 'center', marginLeft: stackFooter ? 0 : 8 }}
           >
             <View className="flex-row items-center gap-1">
               <Text className="text-xs font-semibold text-ink-mute">See weekly plan</Text>

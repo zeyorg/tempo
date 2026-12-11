@@ -1,6 +1,6 @@
 import React from 'react';
 import { Picker } from '@react-native-picker/picker';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { DurationPickerWheelsProps } from './DurationPickerWheels.ios';
 
 export function DurationPickerWheels({ width, hours, minutes, hourOptions, minuteOptions, onHoursChange, onMinutesChange }: DurationPickerWheelsProps) {
@@ -14,7 +14,7 @@ export function DurationPickerWheels({ width, hours, minutes, hourOptions, minut
           testID="duration-hours-picker"
           style={{ width: columnWidth }}
         >
-          {hourOptions.map(value => <Picker.Item key={value} label={`${value} ${value === 1 ? 'hour' : 'hours'}`} value={value} />)}
+          {hourOptions.map(value => <Picker.Item key={value} label={Platform.OS === 'android' ? String(value) : `${value} ${value === 1 ? 'hour' : 'hours'}`} value={value} />)}
         </Picker>
         <Picker
           selectedValue={minutes}
@@ -23,7 +23,7 @@ export function DurationPickerWheels({ width, hours, minutes, hourOptions, minut
           testID="duration-minutes-picker"
           style={{ width: columnWidth }}
         >
-          {minuteOptions.map(value => <Picker.Item key={value} label={`${String(value).padStart(2, '0')} minutes`} value={value} />)}
+          {minuteOptions.map(value => <Picker.Item key={value} label={Platform.OS === 'android' ? String(value).padStart(2, '0') : `${String(value).padStart(2, '0')} minutes`} value={value} />)}
         </Picker>
     </View>
   );

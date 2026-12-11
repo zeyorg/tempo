@@ -62,13 +62,22 @@ const dashboardStyles = StyleSheet.create({
     borderBottomColor: 'rgba(30, 23, 20, 0.12)',
   },
   primaryButtonShadow: {
-    height: 72,
+    paddingBottom: 4,
     borderRadius: 13,
     shadowColor: '#8c2824',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
     shadowRadius: 8,
     elevation: 4,
+  },
+  repAction: {
+    minHeight: 68,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   challengeCard: {
     shadowColor: '#a37a4f',
@@ -78,7 +87,7 @@ const dashboardStyles = StyleSheet.create({
     elevation: 1,
   },
   resetButtonShadow: {
-    height: 73,
+    paddingBottom: 5,
     borderRadius: 13,
     shadowColor: COLORS.sageDeep,
     shadowOffset: { width: 0, height: 4 },
@@ -485,13 +494,13 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.resetButtonShadow}>
-                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: COLORS.sageDeep }} />
+                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, bottom: 0, borderRadius: 13, backgroundColor: COLORS.sageDeep }} />
                 <MotionPressable
                   onPress={onRecoveryClick}
                   accessibilityRole="button"
                   accessibilityLabel="Start a recovery reset"
                   sinkDepth={5}
-                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: COLORS.sage, paddingHorizontal: 24 }}
+                  style={[dashboardStyles.repAction, { backgroundColor: COLORS.sage }]}
                 >
                   <Text
                     className="text-center text-paper"
@@ -553,14 +562,14 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.primaryButtonShadow}>
-                <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
+                <View style={{ position: 'absolute', top: 4, left: 0, right: 0, bottom: 0, borderRadius: 13, backgroundColor: '#8c2824' }} />
                 <MotionPressable
                   onPress={startAction}
                   accessibilityRole="button"
                   accessibilityLabel={startLabel}
                   disabled={startBlocked}
                   sinkDepth={5}
-                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#a33028', paddingHorizontal: 24 }}
+                  style={[dashboardStyles.repAction, { backgroundColor: '#a33028' }]}
                 >
                   <Text
                     className="text-center text-paper"
@@ -1102,13 +1111,13 @@ function FirstRunBanner({
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
-        <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
+        <View style={{ position: 'absolute', top: 4, left: 0, right: 0, bottom: 0, borderRadius: 13, backgroundColor: '#8c2824' }} />
         <MotionPressable
           onPress={onStart}
           accessibilityRole="button"
           accessibilityLabel="Start your first rep"
           disabled={startBlocked}
-          style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#a33028', paddingHorizontal: 24 }}
+          style={[dashboardStyles.repAction, { backgroundColor: '#a33028' }]}
           sinkDepth={5}
         >
           <Text

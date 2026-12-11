@@ -869,15 +869,15 @@ test('a relaunch restores a stored grant, and a stored revoke keeps analytics of
   assert.strictEqual(relaunched.mod.track('onboarding_started'), false);
 });
 
-test('a saved consent grant stays off when analytics collection is disabled', async () => {
-  assert.strictEqual(ANALYTICS_COLLECTION_ENABLED, false);
-  assert.strictEqual(ANALYTICS_CONSENT_UI_ENABLED, false);
+test('analytics collection and consent UI ship enabled, and a disabled override still blocks a saved grant', async () => {
+  assert.strictEqual(ANALYTICS_COLLECTION_ENABLED, true);
+  assert.strictEqual(ANALYTICS_CONSENT_UI_ENABLED, true);
 
   const storage = new Map<string, string>([['tempo_analytics_consent', 'granted']]);
   const { mod, clients, mappingWrites, steps } = loadAnalytics({
     key: 'phc_test_key',
     storage,
-    collectionEnabled: ANALYTICS_COLLECTION_ENABLED,
+    collectionEnabled: false,
   });
 
   assert.strictEqual(await mod.restoreAnalyticsConsent(), true);

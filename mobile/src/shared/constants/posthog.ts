@@ -9,9 +9,10 @@ export const APPROVED_POSTHOG_HOST = 'https://eu.i.posthog.com';
 export const POSTHOG_HOST = process.env.EXPO_PUBLIC_POSTHOG_HOST ?? '';
 export const POSTHOG_KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '';
 export const CONSENT_STORAGE_KEY = 'tempo_analytics_consent';
-export const ANALYTICS_CONSENT_UI_ENABLED = false;
-// Hard off until the server-side deletion gate and owner/counsel privacy checks are approved.
-export const ANALYTICS_COLLECTION_ENABLED = false;
+export const ANALYTICS_CONSENT_UI_ENABLED = true;
+// Owner approved collection on 2026-12-11. Per-user consent still defaults off;
+// events only flow for signed-in users who turn sharing on in Settings.
+export const ANALYTICS_COLLECTION_ENABLED = true;
 
 export const ONBOARDING_STEP_IDS = [
   'hook',

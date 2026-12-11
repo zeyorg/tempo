@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarDays, ChevronLeft, ChevronRight, MoreHorizontal, Pencil, Play, Plus, Repeat, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
 import { format } from 'date-fns';
@@ -16,6 +16,15 @@ import { getRepStatus, getUrgeCount } from '../../shared/lib/trainingMetrics';
 import type { RepCategory, SessionData } from '../../shared/types';
 
 const SWITCH_TRACK = { false: '#ddd4c4', true: '#5c8567' } as const;
+
+function useCalendarGridBleed() {
+  const { width } = useWindowDimensions();
+  const { left, right } = useSafeAreaInsets();
+  const sidePadding = 20;
+  const targetWidth = 7 * 44;
+  const availableWidth = width - left - right - 2 * sidePadding;
+  return Math.min(sidePadding, Math.max(0, (targetWidth - availableWidth) / 2));
+}
 
 // Plan meta reads "25 min": a planned target, not a measured time, so it does not use the shared "25m" formatter.
 function formatTargetMinutes(minutes: number): string {
@@ -117,11 +126,12 @@ export function RepsWeekStrip({
   onNextWeek: () => void;
   onToday: () => void;
 }) {
+  const gridBleed = useCalendarGridBleed();
   return (
     <View className="mb-4">
       <View className="mb-3 flex-row items-center justify-between gap-2">
         <IconCircle icon={ChevronLeft} label="Previous week" onPress={onPreviousWeek} />
-        <Text className="flex-1 text-center text-sm font-semibold text-ink" numberOfLines={1}>{rangeLabel}</Text>
+        <Text className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">{rangeLabel}</Text>
         <MotionPressable
           onPress={onToday}
           accessibilityRole="button"
@@ -134,7 +144,7 @@ export function RepsWeekStrip({
         </MotionPressable>
         <IconCircle icon={ChevronRight} label="Next week" onPress={onNextWeek} />
       </View>
-      <View className="flex-row">
+      <View className="flex-row" style={{ marginHorizontal: -gridBleed }}>
         {weekDayKeys.map(dayKey => {
           const date = dayKeyToLocalNoonDate(dayKey);
           const selected = dayKey === selectedDayKey;
@@ -147,12 +157,13 @@ export function RepsWeekStrip({
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={`${format(date, 'EEEE, MMMM d')}${markerWords(marker)}`}
-              style={{ minWidth: 44, minHeight: 44 }}
+              style={{ minHeight: 44 }}
               className="flex-1 items-center py-1"
             >
-              <Text className={`text-xs font-semibold ${isToday ? 'text-ink' : 'text-ink-mute'}`}>{format(date, 'EEE')}</Text>
-              <View className={`mt-1 h-8 w-8 items-center justify-center rounded-full ${selected ? 'bg-ember' : ''}`}>
+              <Text maxFontSizeMultiplier={1.5} className={`text-xs font-semibold ${isToday ? 'text-ink' : 'text-ink-mute'}`}>{format(date, 'EEE')}</Text>
+              <View className={`mt-1 min-h-8 min-w-8 max-w-full items-center justify-center rounded-full ${selected ? 'bg-ember' : ''}`}>
                 <Text
+                  maxFontSizeMultiplier={1.5}
                   className={`text-base font-semibold ${selected ? 'text-paper' : 'text-ink'}`}
                   style={{ fontVariant: ['tabular-nums'] }}
                 >
@@ -171,7 +182,7 @@ export function RepsWeekStrip({
 // Full-width Day | Week control: flat segments, no inset pill. The visual track is 36pt; each segment's hit area is 44pt.
 export function RepsScopeToggle({ scope, onChange }: { scope: RepCalendarScope; onChange: (scope: RepCalendarScope) => void }) {
   return (
-    <View className="mb-3 h-11 flex-row overflow-hidden rounded-lg bg-rule/35" accessibilityRole="radiogroup">
+    <View className="mb-3 min-h-11 flex-row overflow-hidden rounded-lg bg-rule/35" accessibilityRole="radiogroup">
       {(['day', 'week'] as const).map(option => {
         const active = scope === option;
         return (
@@ -240,6 +251,7 @@ export function RepsMonthSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const gridBleed = useCalendarGridBleed();
   const gridDayKeys = getMonthGridDayKeys(anchorDayKey);
   const markers = visible ? markersFor(gridDayKeys[0], gridDayKeys[gridDayKeys.length - 1]) : new Map();
   const anchorMonth = anchorDayKey.slice(0, 7);
@@ -256,15 +268,15 @@ export function RepsMonthSheet({
       sheetStyle={styles.sheetPanel}
       grip={
         <View className="px-5">
-          <View className="mb-4 flex-row items-center justify-between">
-            <Text className="text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>{monthTitle}</Text>
+          <View className="mb-4 flex-row items-center justify-between gap-2">
+            <Text maxFontSizeMultiplier={2} className="min-w-0 flex-1 text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>{monthTitle}</Text>
             <MotionPressable
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Close calendar"
               style={{ width: 44, height: 44 }}
               hitSlop={2}
-              className="h-11 w-11 items-center justify-center rounded-full border border-rule bg-paper-lift"
+              className="h-11 w-11 shrink-0 items-center justify-center rounded-full border border-rule bg-paper-lift"
             >
               <X size={18} color={COLORS.ink} />
             </MotionPressable>
@@ -288,10 +300,10 @@ export function RepsMonthSheet({
             <IconCircle icon={ChevronRight} label="Next month" onPress={() => onAnchorChange(previous => addCalendarMonths(previous, 1))} />
           </View>
 
-          <View>
+          <View style={{ marginHorizontal: -gridBleed }}>
           <View className="mb-1 flex-row">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
-              <Text key={`${letter}-${index}`} className="flex-1 text-center text-[11px] font-medium text-ink-soft-strong">{letter}</Text>
+              <Text key={`${letter}-${index}`} maxFontSizeMultiplier={1.5} className="flex-1 text-center text-[11px] font-medium text-ink-soft-strong">{letter}</Text>
             ))}
           </View>
           <View className="flex-row flex-wrap">
@@ -309,17 +321,18 @@ export function RepsMonthSheet({
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   accessibilityLabel={`${format(date, 'EEEE, MMMM d, yyyy')}${markerWords(marker)}`}
-                  className="h-11 items-center justify-center"
-                  style={{ width: '14.2857%', minWidth: 44, height: 44 }}
+                  className="min-h-11 items-center justify-center"
+                  style={{ width: `${100 / 7}%` }}
                 >
                   <View
-                    className={`h-8 w-8 items-center justify-center rounded-full ${selected ? 'bg-ember' : ''}`}
+                    className={`min-h-8 min-w-8 max-w-full items-center justify-center rounded-full ${selected ? 'bg-ember' : ''}`}
                     style={[
                       heat > 0 && { backgroundColor: HEAT_FILLS[heat - 1] },
                       isToday && !selected && styles.todayRing,
                     ]}
                   >
                     <Text
+                      maxFontSizeMultiplier={1.5}
                       className={`text-base ${selected || heat === 3 ? 'font-semibold text-paper' : inMonth ? 'font-semibold text-ink' : 'font-normal text-ink-soft-strong'}`}
                       style={{ fontVariant: ['tabular-nums'] }}
                     >
@@ -333,7 +346,7 @@ export function RepsMonthSheet({
           </View>
 
           </View>
-          <View className="mt-3 flex-row justify-center gap-5">
+          <View className="mt-3 flex-row flex-wrap justify-center gap-x-5 gap-y-2">
             <LegendDot className="bg-sage" label="Completed reps" />
             <LegendDot className="bg-clay" label="Planned reps" />
           </View>
