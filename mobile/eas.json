@@ -10,7 +10,9 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://eu.i.posthog.com",
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_zqWQFDa2wyt4iwu6RWnVCs8Jt8fMU4QpMsQ4jp8R4SUB"
       },
       "channel": "development"
     },
@@ -22,7 +24,9 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://eu.i.posthog.com",
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_zqWQFDa2wyt4iwu6RWnVCs8Jt8fMU4QpMsQ4jp8R4SUB"
       },
       "channel": "preview"
     },
@@ -31,7 +35,9 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://eu.i.posthog.com",
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_zqWQFDa2wyt4iwu6RWnVCs8Jt8fMU4QpMsQ4jp8R4SUB"
       },
       "channel": "production"
     },
@@ -40,7 +46,9 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://eu.i.posthog.com",
+        "EXPO_PUBLIC_POSTHOG_KEY": "phc_zqWQFDa2wyt4iwu6RWnVCs8Jt8fMU4QpMsQ4jp8R4SUB"
       },
       "channel": "beta"
     }
