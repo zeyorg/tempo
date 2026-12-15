@@ -5,16 +5,8 @@ name: iOS screenshots (manual)
 # flow with Maestro, and uploads PNGs. Dispatch-only in the merged state;
 # never runs on push/PRs.
 
-# TEMPORARY (TEM-344): the push trigger exists only so this run can start from
-# the feature branch, since workflow_dispatch requires the file on main.
-# It is removed in the next commit on this branch; the merged state stays
-# dispatch-only.
-
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - claude/TEM-344-ax3-large-text
 
 permissions:
   contents: read
