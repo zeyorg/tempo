@@ -517,8 +517,11 @@ export function CompletedRow({
   const startLabel = format(new Date(session.startTime), 'h:mm a');
   const Row = interactive ? MotionPressable : View;
   // At large text the time column stops being a fixed-width side column so the time and outcome pill do not split.
+  // Below the stacked threshold the column widens with the font scale (capped like the pill text at 1.3)
+  // so a long outcome label such as "Returned" stays on one line instead of breaking mid-word.
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale > 1.5;
+  const cappedScale = Math.min(Math.max(fontScale, 1), 1.3);
   const detailLabel = compact
     ? `${minutes} minutes${categoryLabel ? `, ${categoryLabel}` : ''}, ${status.label}${fromPlan ? ', View rep' : ''}`
     : `${status.label}${categoryLabel ? `, ${categoryLabel}` : ''}, Time ${minutes} minutes, ${session.targetDurationMinutes ? `Target ${session.targetDurationMinutes} minutes` : 'No target'}, Urges ${urges}${fromPlan ? ', Completed from a plan, View rep' : ''}`;
@@ -559,7 +562,7 @@ export function CompletedRow({
       className="mb-3 rounded-xl border border-rule bg-paper-lift px-3 py-3"
     >
       <View className={stacked ? 'gap-2' : 'flex-row gap-2'}>
-        <View className={stacked ? 'flex-row flex-wrap items-center gap-2' : 'w-[68px] shrink-0'}>
+        <View className={stacked ? 'flex-row flex-wrap items-center gap-2' : 'shrink-0'} style={stacked ? undefined : { width: Math.round(68 * cappedScale) }}>
           <Text className="text-xs font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{startLabel}</Text>
           <Text maxFontSizeMultiplier={1.3} className={`${stacked ? '' : 'mt-1.5 '}self-start rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.className}`}>{status.label}</Text>
         </View>
