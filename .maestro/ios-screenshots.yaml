@@ -1,0 +1,131 @@
+appId: com.tempo.focustrainer
+---
+# Walks onboarding -> fresh Home -> ritual -> timer -> urge surf -> Save Rep -> tabs.
+# Run at UICTContentSizeCategoryXXXL (largest standard text size, ~1.35x).
+- launchApp:
+    clearState: true
+- assertVisible: "Train it like one"
+- takeScreenshot: 01-welcome
+- tapOn: "Let's go"
+- assertVisible: "training focus"
+- takeScreenshot: 02-goal
+- tapOn: "Studying"
+- tapOn: "Next"
+- assertVisible: "schedule"
+- takeScreenshot: 03-rhythm
+- tapOn: "Next"
+- assertVisible: "pulls you out"
+- takeScreenshot: 04-routes
+- tapOn: "Fatigue"
+- tapOn: "Continue"
+- assertVisible: "first rep together"
+- takeScreenshot: 05-warmup
+- tapOn: "Start my first rep"
+- extendedWaitUntil:
+    visible: "I want to escape"
+    timeout: 30000
+- takeScreenshot: 06-warmup-timer
+- tapOn: "I want to escape"
+- extendedWaitUntil:
+    visible: "I'm back"
+    timeout: 20000
+- takeScreenshot: 07-warmup-urge
+- tapOn: "I'm back"
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 20000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "archetype"
+    timeout: 20000
+- takeScreenshot: 08-archetype
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "PREMIUM"
+    timeout: 20000
+- takeScreenshot: 09-paywall
+- tapOn:
+    point: "93%, 10%"
+- extendedWaitUntil:
+    visible: "Continue with free access"
+    timeout: 15000
+- tapOn: "Continue with free access"
+- extendedWaitUntil:
+    visible: "Start here"
+    timeout: 20000
+- takeScreenshot: 10-home-fresh
+- swipe:
+    direction: UP
+    percent: 50
+- tapOn: "Start your first rep"
+- extendedWaitUntil:
+    visible: "Pre-rep ritual"
+    timeout: 15000
+- takeScreenshot: 11-prerep
+- tapOn: "Do Not Disturb on"
+- tapOn: "Close distracting apps"
+- tapOn: "Desk cleared"
+- tapOn: "Take 3 deep breaths"
+- swipe:
+    direction: UP
+    percent: 50
+- tapOn: "Start Rep"
+- extendedWaitUntil:
+    visible: "I want to escape"
+    timeout: 15000
+- takeScreenshot: 12-timer
+- tapOn: "I want to escape"
+- extendedWaitUntil:
+    visible: "I'm good. Back to work."
+    timeout: 15000
+- takeScreenshot: 13-urgesurf
+- tapOn: "I'm good. Back to work."
+- tapOn: "I'm done early"
+- extendedWaitUntil:
+    visible: "Finish rep"
+    timeout: 15000
+- takeScreenshot: 14-finish-confirm
+- tapOn: "Finish rep"
+- extendedWaitUntil:
+    visible: "HOW DO YOU FEEL?"
+    timeout: 15000
+- takeScreenshot: 15-saverep
+- tapOn: "Save Rep"
+- extendedWaitUntil:
+    visible: "comeback is the rep"
+    timeout: 20000
+- takeScreenshot: 16-celebration
+- tapOn:
+    point: "50%, 50%"
+- extendedWaitUntil:
+    visible: "Start Rep"
+    timeout: 15000
+- tapOn:
+    point: "37%, 96%"
+- extendedWaitUntil:
+    visible: "Your reps"
+    timeout: 15000
+- takeScreenshot: 17-reps
+- tapOn: "Plan rep"
+- extendedWaitUntil:
+    visible: "What will you work on?"
+    timeout: 15000
+- takeScreenshot: 18-planrep
+- tapOn: "Cancel plan"
+- tapOn:
+    point: "62%, 96%"
+- extendedWaitUntil:
+    visible: "Recovery reset"
+    timeout: 15000
+- takeScreenshot: 19-reset
+- tapOn:
+    point: "87%, 96%"
+- extendedWaitUntil:
+    visible: "TRAINING PROFILE"
+    timeout: 15000
+- takeScreenshot: 20-you
+- tapOn: "Open settings"
+- extendedWaitUntil:
+    visible: "How you train"
+    timeout: 15000
+- takeScreenshot: 21-settings

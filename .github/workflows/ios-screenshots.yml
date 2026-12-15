@@ -1,0 +1,125 @@
+name: iOS screenshots (manual)
+
+# Builds the app on a Mac runner, boots SE / regular / Max simulators at the
+# largest standard text size (XXXL, ~1.35x), walks onboarding through the rep
+# flow with Maestro, and uploads PNGs. Dispatch-only; never runs on push/PR.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-screenshots:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          maestro --version
+
+      - name: Install JS dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Prebuild iOS project and install pods
+        working-directory: mobile
+        run: |
+          pod --version || brew install cocoapods
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+
+      - name: Pick an iOS runtime and create simulators
+        id: sims
+        run: |
+          RUNTIME_ID=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; rs=[r for r in json.load(sys.stdin)['runtimes'] if r['name'].startswith('iOS') and r['isAvailable']]; print(rs[-1]['identifier'])")
+          echo "Using runtime: $RUNTIME_ID"
+          xcrun simctl list devicetypes | grep -i iPhone || true
+          create_one() {
+            name="$1"; shift
+            for type in "$@"; do
+              udid=$(xcrun simctl create "$name" "$type" "$RUNTIME_ID" 2>/dev/null || true)
+              if [ -n "$udid" ]; then echo "$udid"; return 0; fi
+            done
+            return 1
+          }
+          SE_UDID=$(create_one TempoSE com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation com.apple.CoreSimulator.SimDeviceType.iPhone-16)
+          REG_UDID=$(create_one TempoReg com.apple.CoreSimulator.SimDeviceType.iPhone-15 com.apple.CoreSimulator.SimDeviceType.iPhone-16)
+          MAX_UDID=$(create_one TempoMax com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max)
+          echo "SE=$SE_UDID REG=$REG_UDID MAX=$MAX_UDID"
+          echo "se=$SE_UDID" >> "$GITHUB_OUTPUT"
+          echo "regular=$REG_UDID" >> "$GITHUB_OUTPUT"
+          echo "max=$MAX_UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build app for simulator
+        id: build
+        working-directory: mobile
+        run: |
+          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Debug -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -30
+          APP_PATH=$(find build-dd/Build/Products -maxdepth 2 -name "Tempo.app" | head -1)
+          echo "Built app: $APP_PATH"
+          test -n "$APP_PATH"
+          echo "app=$APP_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Start Metro
+        working-directory: mobile
+        run: |
+          nohup npx expo start --port 8081 > metro.log 2>&1 &
+          for i in $(seq 1 45); do
+            grep -q "Waiting on" metro.log && break
+            sleep 2
+          done
+          cat metro.log
+
+      - name: Screenshot each simulator at largest standard text size
+        env:
+          APP_PATH: ${{ steps.build.outputs.app }}
+          SE_UDID: ${{ steps.sims.outputs.se }}
+          REG_UDID: ${{ steps.sims.outputs.regular }}
+          MAX_UDID: ${{ steps.sims.outputs.max }}
+        run: |
+          mkdir -p artifacts
+          maestro test --help || true
+          run_device() {
+            name="$1"; udid="$2"
+            echo "=== $name ($udid) ==="
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl spawn "$udid" defaults write "Apple Global Domain" UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
+            xcrun simctl spawn "$udid" defaults read -g UIPreferredContentSizeCategoryName || true
+            xcrun simctl install "$udid" "$APP_PATH"
+            mkdir -p "artifacts/$name"
+            maestro test .maestro/ios-screenshots.yaml || echo "Maestro flow failed for $name (screenshots captured so far are kept)"
+            find ~/.maestro/tests -name "*.png" -mmin -60 -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
+            ls -la "artifacts/$name" || true
+            xcrun simctl terminate "$udid" com.tempo.focustrainer || true
+            xcrun simctl shutdown "$udid" || true
+          }
+          run_device se "$SE_UDID"
+          run_device regular "$REG_UDID"
+          run_device max "$MAX_UDID"
+          cp mobile/metro.log artifacts/ 2>/dev/null || true
+          find artifacts -type f | sort
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots-${{ github.sha }}
+          path: artifacts
+          if-no-files-found: warn
