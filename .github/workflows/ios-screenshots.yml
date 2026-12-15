@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - claude/TEM-344-ax3-large-text
+permissions:
+  contents: read
 jobs:
   ios-screenshots:
     runs-on: macos-latest
