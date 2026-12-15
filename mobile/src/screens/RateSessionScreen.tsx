@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Text, View } from 'react-native';
+import { Alert, Keyboard, Text, useWindowDimensions, View } from 'react-native';
 import { ArrowLeft, BookmarkPlus, Check, Minus, Pencil, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
@@ -66,6 +66,9 @@ export function RateSession({
   onAddCustomTag?: (tag: string) => void;
   repCategories?: RepCategory[];
 }) {
+  // AX sizes: the 3-up segmented rows split words mid-word, so stack them.
+  const { fontScale } = useWindowDimensions();
+  const stackSegments = fontScale > 1.5;
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const isRecovery = activeSession.mode === 'Recovery';
   const isRecoveredRep = activeSession.recoveredFromStaleRep === true;
@@ -370,7 +373,7 @@ export function RateSession({
       {!isRecovery && (
         <View className="mb-5">
           <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Outcome</Text>
-          <View className="flex-row gap-2">
+          <View className={`${stackSegments ? 'flex-col' : 'flex-row'} gap-2`}>
             {(['completed', 'returned', 'failed'] as RepOutcome[]).map(o => {
               const active = selectedOutcome === o;
               const blocked = o === 'completed' && !cleanAllowed;
@@ -391,9 +394,9 @@ export function RateSession({
                   disabled={blocked}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active, disabled: blocked }}
-                  className={`flex-1 items-center rounded-xl border py-3 ${active ? styles[o].box : 'border-rule bg-paper-lift'}`}
+                  className={`${stackSegments ? '' : 'flex-1'} items-center rounded-xl border py-3 ${active ? styles[o].box : 'border-rule bg-paper-lift'}`}
                 >
-                  <Text className={`text-sm font-semibold ${active ? styles[o].text : 'text-ink-faint'}`}>
+                  <Text maxFontSizeMultiplier={1.3} className={`text-sm font-semibold ${active ? styles[o].text : 'text-ink-faint'}`}>
                     {labels[o]}
                   </Text>
                 </MotionPressable>
@@ -430,7 +433,7 @@ export function RateSession({
       {!isRecovery && (
         <View className="mb-5">
           <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">How do you feel?</Text>
-          <View className="flex-row gap-2">
+          <View className={`${stackSegments ? 'flex-col' : 'flex-row'} gap-2`}>
             {(['Drained', 'Stable', 'Energized'] as const).map(e => {
               const active = energyAfter === e;
               const activeStyle =
@@ -447,9 +450,9 @@ export function RateSession({
                   onPress={() => setEnergyAfter(e)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  className={`flex-1 items-center rounded-xl border py-3 ${active ? activeStyle : 'border-rule bg-paper-lift'}`}
+                  className={`${stackSegments ? '' : 'flex-1'} items-center rounded-xl border py-3 ${active ? activeStyle : 'border-rule bg-paper-lift'}`}
                 >
-                  <Text className={`text-sm font-semibold ${active ? activeText : 'text-ink-faint'}`}>{e}</Text>
+                  <Text maxFontSizeMultiplier={1.3} className={`text-sm font-semibold ${active ? activeText : 'text-ink-faint'}`}>{e}</Text>
                 </MotionPressable>
               );
             })}

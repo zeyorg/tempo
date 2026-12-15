@@ -126,6 +126,7 @@ export function StaminaRing(props: StaminaRingProps) {
       <View pointerEvents="none" style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}>
         <Text
           className="text-xs font-bold uppercase tracking-widest text-ink-faint"
+          maxFontSizeMultiplier={1.3}
           style={{ fontSize: labelSize, fontVariant: ['tabular-nums'] }}
         >
           Level {level} - {LEVEL_COPY[level - 1] ?? 'Starter'}
@@ -141,15 +142,16 @@ export function StaminaRing(props: StaminaRingProps) {
             fontVariant: ['tabular-nums'],
           }}
           numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
         >
           {hourBasedTarget ? durationLabel : durationMinutes}
         </Text>
-        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>{hourBasedTarget ? 'range' : 'min range'}</Text>
+        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" maxFontSizeMultiplier={1.3} style={{ fontSize: unitSize }}>{hourBasedTarget ? 'range' : 'min range'}</Text>
         <View className="mt-2 items-center" style={{ maxWidth: progressMaxWidth }}>
           {isMaxLevel ? (
-            <Text className={nextLevelLocked ? 'text-center font-bold uppercase tracking-wide text-ember' : 'text-center font-bold uppercase tracking-wide text-sage-deep'} style={{ fontSize: progressSize }}>{nextLevelLocked ? 'Premium unlocks Levels 5–9' : 'Top tier, keep training'}</Text>
+            <Text className={nextLevelLocked ? 'text-center font-bold uppercase tracking-wide text-ember' : 'text-center font-bold uppercase tracking-wide text-sage-deep'} maxFontSizeMultiplier={1.3} style={{ fontSize: progressSize }}>{nextLevelLocked ? 'Premium unlocks Levels 5–9' : 'Top tier, keep training'}</Text>
           ) : (
-            <Text className="text-center font-normal tracking-wide text-ink-faint" style={{ fontSize: progressSize, fontVariant: ['tabular-nums'] }}>
+            <Text className="text-center font-normal tracking-wide text-ink-faint" maxFontSizeMultiplier={1.3} style={{ fontSize: progressSize, fontVariant: ['tabular-nums'] }}>
               {completionsHit}/{completionsRequired} · NEXT {formatDurationLabel(reachTarget).toUpperCase()}
             </Text>
           )}

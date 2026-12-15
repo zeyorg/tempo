@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -290,6 +290,8 @@ export function Dashboard({
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [levelPaywallOpen, setLevelPaywallOpen] = useState(false);
   const reduceMotion = useReducedMotionPreference();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 30_000);
@@ -333,7 +335,7 @@ export function Dashboard({
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <View className="mb-3 flex-row items-center justify-between">
+        <View className="mb-3 flex-row items-center justify-between" style={stacked ? { flexWrap: 'wrap', rowGap: 8 } : undefined}>
           <View>
             <View className="flex-row items-center">
               <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
@@ -343,6 +345,7 @@ export function Dashboard({
               </View>
               <Text
                 className="text-ink"
+                maxFontSizeMultiplier={1.3}
                 style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, paddingBottom: 2 }}
               >
                 Tempo
@@ -429,8 +432,8 @@ export function Dashboard({
               accessibilityLabel="View today's focus load breakdown."
             >
               <View className="pb-1 pt-0.5">
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-xs font-bold uppercase tracking-widest text-ink">
+                <View className="flex-row items-center justify-between" style={stacked ? { flexDirection: 'column', alignItems: 'flex-start' } : undefined}>
+                  <Text className="text-xs font-bold uppercase tracking-widest text-ink" maxFontSizeMultiplier={1.3}>
                     Focus tank
                   </Text>
                   <Text className="font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
@@ -518,17 +521,17 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
+                style={{ marginTop: 10, minHeight: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color={COLORS.ink} />
-                <Text className="text-sm font-bold text-ink">Plan session</Text>
+                <Text className="text-sm font-bold text-ink" maxFontSizeMultiplier={1.5}>Plan session</Text>
               </MotionPressable>
             </>
           ) : (
             <>
               <View className="mb-3 border-y border-rule/70 py-3">
-                <View className="flex-row items-start justify-between gap-4">
-                  <View className="flex-1">
+                <View className="flex-row items-start justify-between gap-4" style={stacked ? { flexDirection: 'column' } : undefined}>
+                  <View className="flex-1" style={stacked ? { flexBasis: 'auto' } : undefined}>
                     {dueRep ? (
                       <>
                         <Text className="text-xs font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
@@ -550,11 +553,11 @@ export function Dashboard({
                       </>
                     )}
                   </View>
-                  <View className="items-end">
-                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
+                  <View className="items-end" style={stacked ? { alignItems: 'flex-start' } : undefined}>
+                    <Text className="text-ink" maxFontSizeMultiplier={1.2} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
                       {formatDurationLabel(dueRep ? dueRep.durationMinutes : recommended.durationMinutes)}
                     </Text>
-                    <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                    <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint" maxFontSizeMultiplier={1.3}>
                       {getModeLabel(dueRep ? (dueRep.mode ?? quickRep.mode) : recommended.mode)}
                     </Text>
                   </View>
@@ -590,18 +593,18 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
+                style={{ marginTop: 10, minHeight: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color={COLORS.ink} />
-                <Text className="text-sm font-bold text-ink">Plan session</Text>
+                <Text className="text-sm font-bold text-ink" maxFontSizeMultiplier={1.5}>Plan session</Text>
               </MotionPressable>
             </>
           )}
           </Animated.View>
 
           {startRepBlock ? (
-            <View className="mt-3 flex-row items-center justify-between gap-3">
-              <Text className="flex-1 text-sm leading-5 text-ink-mute">{START_BLOCK_COPY[startRepBlock]}</Text>
+            <View className="mt-3 flex-row items-center justify-between gap-3" style={stacked ? { flexDirection: 'column', alignItems: 'flex-start' } : undefined}>
+              <Text className="flex-1 text-sm leading-5 text-ink-mute" style={stacked ? { flexBasis: 'auto' } : undefined}>{START_BLOCK_COPY[startRepBlock]}</Text>
               {startRepBlock === 'signInRequired' && onSignIn ? (
                 <Pressable
                   onPress={onSignIn}
@@ -666,9 +669,9 @@ export function Dashboard({
             <Card className="mb-6 w-full border-rule bg-paper-lift">
               <AppText className="mb-2 text-xs uppercase tracking-widest text-ink-mute">Yesterday you committed to</AppText>
               <Text className="mb-3 text-base font-semibold text-ink">{tomorrow.text}</Text>
-              <View className="flex-row gap-3">
-                <Button onPress={onResumeTomorrowsTask} className="flex-1">Start this</Button>
-                <Button onPress={onDismissTomorrowsTask} variant="ghost" className="flex-1">Dismiss</Button>
+              <View className="flex-row gap-3" style={stacked ? { flexDirection: 'column' } : undefined}>
+                <Button onPress={onResumeTomorrowsTask} className={stacked ? 'w-full' : 'flex-1'}>Start this</Button>
+                <Button onPress={onDismissTomorrowsTask} variant="ghost" className={stacked ? 'w-full' : 'flex-1'}>Dismiss</Button>
               </View>
             </Card>
           )}
@@ -754,13 +757,15 @@ function ScheduledRepPreview({ entry, now, onStart, startBlocked = false, onEdit
       ? 'Not completed'
       : format(dayKeyToLocalNoonDate(entry.dayKey), 'EEE, MMM d');
   const timeLabel = entry.time ? formatPlanTime(entry.time) : 'Any time';
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
     <Card className="mb-4 border-rule bg-paper-lift">
-      <View className="mb-3 flex-row items-center gap-2">
+      <View className="mb-3 flex-row items-center gap-2" style={stacked ? { flexWrap: 'wrap' } : undefined}>
         <View className="h-8 w-8 items-center justify-center rounded-lg border border-rule bg-paper">
           <CalendarDays size={15} color="#5c8567" />
         </View>
-        <View className="flex-1">
+        <View className="flex-1" style={stacked ? { flexBasis: '100%' } : undefined}>
           <Text className="text-sm font-bold text-ink">Scheduled reps</Text>
           <Text className="text-xs text-ink-mute">{`Next planned focus block · ${when} · ${timeLabel}`}</Text>
         </View>
@@ -782,11 +787,11 @@ function ScheduledRepPreview({ entry, now, onStart, startBlocked = false, onEdit
           hitSlop={8}
           className="min-h-9 justify-center"
         >
-          <Text className="text-xs font-semibold text-ember">All reps</Text>
+          <Text className="text-xs font-semibold text-ember" maxFontSizeMultiplier={1.5}>All reps</Text>
         </MotionPressable>
       </View>
-      <View className="flex-row items-center justify-between gap-3">
-        <View className="flex-1">
+      <View className="flex-row items-center justify-between gap-3" style={stacked ? { flexDirection: 'column', alignItems: 'flex-start' } : undefined}>
+        <View className="flex-1" style={stacked ? { flexBasis: 'auto' } : undefined}>
           <Text className="text-sm font-semibold text-ink" numberOfLines={2}>{goal}</Text>
           <Text className="mt-0.5 text-xs text-ink-mute">
             {`${formatDurationLabel(entry.durationMinutes)} / ${formatPlanFocusLabel(entry.mode, entry.depth)}`}
@@ -800,7 +805,7 @@ function ScheduledRepPreview({ entry, now, onStart, startBlocked = false, onEdit
           className="min-h-11 flex-row items-center gap-1.5 rounded-xl bg-ember px-4"
         >
           <Play size={14} color="#fdf8f0" fill="#fdf8f0" />
-          <Text className="text-sm font-bold text-paper">Start</Text>
+          <Text className="text-sm font-bold text-paper" maxFontSizeMultiplier={1.5}>Start</Text>
         </MotionPressable>
       </View>
     </Card>
@@ -813,6 +818,8 @@ const EDIT_DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
 export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   const [draft, setDraft] = useState<ScheduledRep>({ ...rep });
   const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const [stop, setStop] = useState<ScheduledIntensity>(
@@ -880,7 +887,7 @@ export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: Scheduled
                 accessibilityState={{ selected: draft.daysOfWeek.includes(day) }}
                 className={'flex-1 items-center rounded-lg border py-2 ' + (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
               >
-                <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>{label}</Text>
+                <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')} maxFontSizeMultiplier={1.3}>{label}</Text>
               </MotionPressable>
             ))}
           </View>
@@ -906,20 +913,21 @@ export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: Scheduled
           </View>
 
           <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Depth mode</Text>
-          <View className="mb-5 flex-row gap-1.5">
+          <View className="mb-5 flex-row gap-1.5" style={stacked ? { flexWrap: 'wrap' } : undefined}>
             {INTENSITY_STOPS.map(item => (
               <MotionPressable key={item.stop} onPress={() => setStop(item.stop)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: stop === item.stop }}
-                className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (stop === item.stop ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
-                <Text className={'text-xs font-bold ' + (stop === item.stop ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
+                className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (stop === item.stop ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                style={stacked ? { flexBasis: '45%' } : undefined}>
+                <Text className={'text-xs font-bold ' + (stop === item.stop ? 'text-ember' : 'text-ink-mute')} maxFontSizeMultiplier={1.3}>{item.stop}</Text>
               </MotionPressable>
             ))}
           </View>
 
-          <View className="mt-2 flex-row gap-3">
-            <Button variant="teal" onPress={save} className="flex-1">Save</Button>
-            <Button variant="secondary" onPress={onClose} className="flex-1">Cancel</Button>
+          <View className="mt-2 flex-row gap-3" style={stacked ? { flexDirection: 'column' } : undefined}>
+            <Button variant="teal" onPress={save} className={stacked ? 'w-full' : 'flex-1'}>Save</Button>
+            <Button variant="secondary" onPress={onClose} className={stacked ? 'w-full' : 'flex-1'}>Cancel</Button>
           </View>
         </ScrollView>
         <DurationPickerSheet
@@ -944,7 +952,7 @@ function ConsistencyChip({ label, compactLabel }: { label: string; compactLabel:
       className="flex-row items-center gap-1 rounded-full border border-clay/25 bg-paper px-2.5 py-1"
     >
       <CalendarDays size={13} color="#a37a4f" />
-      <Text className="text-xs font-semibold text-clay-deep" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
+      <Text className="text-xs font-semibold text-clay-deep" maxFontSizeMultiplier={1.3} style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
     </View>
   );
 }
@@ -1046,24 +1054,27 @@ function FirstRunBanner({
   const routeLine = escapeRoute && escapeRoute !== 'None'
     ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
     : 'Your focus muscle grows here.';
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
 
   return (
     <View>
       <View className="mb-3 border-y border-rule/70 py-3">
-        <View className="flex-row items-start justify-between gap-4">
-          <View className="flex-1">
+        <View className="flex-row items-start justify-between gap-4" style={stacked ? { flexDirection: 'column' } : undefined}>
+          <View className="flex-1" style={stacked ? { flexBasis: 'auto' } : undefined}>
             <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Your first rep</Text>
             <Text className="mt-1 text-base font-semibold text-ink">Start here.</Text>
             <Text className="mt-1 text-sm leading-5 text-ink-mute">{routeLine}</Text>
           </View>
-          <View className="items-end">
+          <View className="items-end" style={stacked ? { alignItems: 'flex-start' } : undefined}>
             <Text
               className="text-ink"
+              maxFontSizeMultiplier={1.2}
               style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}
             >
               {formatDurationLabel(duration)}
             </Text>
-            <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
+            <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint" maxFontSizeMultiplier={1.3}>
               {getModeLabel(quickRep.mode)}
             </Text>
           </View>

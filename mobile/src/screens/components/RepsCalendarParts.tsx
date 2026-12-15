@@ -98,7 +98,7 @@ export function RepsFilterButton({ activeCount, expanded, onPress }: { activeCou
       <SlidersHorizontal size={22} color={COLORS.ink} strokeWidth={1.8} />
       {activeCount > 0 ? (
         <View className="absolute right-0 top-0 h-5 min-w-5 items-center justify-center rounded-full bg-ember px-1">
-          <Text className="text-[11px] font-bold text-paper">{activeCount}</Text>
+          <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-bold text-paper">{activeCount}</Text>
         </View>
       ) : null}
     </MotionPressable>
@@ -127,11 +127,16 @@ export function RepsWeekStrip({
   onToday: () => void;
 }) {
   const gridBleed = useCalendarGridBleed();
+  // At large text the range label gets its own line so the arrows and Today pill cannot squeeze it mid-word.
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
+  const rangeText = <Text className={`min-w-0 text-center text-sm font-semibold text-ink ${stacked ? 'mb-2' : 'flex-1'}`}>{rangeLabel}</Text>;
   return (
     <View className="mb-4">
+      {stacked ? rangeText : null}
       <View className="mb-3 flex-row items-center justify-between gap-2">
         <IconCircle icon={ChevronLeft} label="Previous week" onPress={onPreviousWeek} />
-        <Text className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">{rangeLabel}</Text>
+        {stacked ? null : rangeText}
         <MotionPressable
           onPress={onToday}
           accessibilityRole="button"
@@ -140,7 +145,7 @@ export function RepsWeekStrip({
           style={{ minWidth: 44, minHeight: 44 }}
           className="min-h-11 min-w-11 items-center justify-center rounded-full border border-rule bg-paper-lift px-3"
         >
-          <Text className="text-xs font-semibold text-ink">Today</Text>
+          <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold text-ink">Today</Text>
         </MotionPressable>
         <IconCircle icon={ChevronRight} label="Next week" onPress={onNextWeek} />
       </View>
@@ -210,8 +215,8 @@ const SHOW_PLANNED_SWITCH_SCALE = 0.8;
 export function ShowPlannedToggle({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
   return (
     <View className="mb-4 min-h-11 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4">
-      <Text className="text-[15px] font-normal text-ink">Show planned reps</Text>
-      <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityLabel="Show planned reps" accessibilityState={{ checked: value }} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+      <Text className="shrink text-[15px] font-normal text-ink">Show planned reps</Text>
+      <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityLabel="Show planned reps" accessibilityState={{ checked: value }} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <AppSwitch value={value} onValueChange={onChange} trackColor={SWITCH_TRACK} thumbColor={COLORS.paperLift} style={{ transform: [{ scale: SHOW_PLANNED_SWITCH_SCALE }] }} />
         </View>
@@ -389,7 +394,7 @@ function RecurringChip() {
   return (
     <View className="flex-row items-center gap-1 rounded-full border border-rule bg-paper px-1.5 py-0.5">
       <Repeat size={16} color={COLORS.inkMute} />
-      <Text className="text-[11px] font-semibold text-ink-mute">Recurring</Text>
+      <Text maxFontSizeMultiplier={1.3} className="text-[11px] font-semibold text-ink-mute">Recurring</Text>
     </View>
   );
 }
@@ -417,12 +422,15 @@ export function PlanRow({
   const goal = entry.goal.trim() || 'Focus rep';
   const categoryColor = categories.find(item => item.name === entry.category)?.color ?? null;
   const meta = `${formatTargetMinutes(entry.durationMinutes)} · ${formatPlanFocusLabel(entry.mode, entry.depth)}`;
+  // At large text the fixed time column takes a full line so "10:00 AM" does not split.
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
     <View
-      className={`mb-2 flex-row gap-2 rounded-xl border border-rule bg-paper-lift px-3 ${compact ? 'items-center py-px' : 'items-start py-2'}`}
+      className={`mb-2 flex-row gap-2 rounded-xl border border-rule bg-paper-lift px-3 ${compact ? 'items-center py-px' : 'items-start py-2'}${stacked ? ' flex-wrap' : ''}`}
       accessibilityLabel={`Planned rep ${goal}`}
     >
-      <View className={`${compact ? 'w-[80px]' : 'w-[68px]'} shrink-0`}>
+      <View className={`${stacked ? 'w-full' : compact ? 'w-[80px]' : 'w-[68px]'} shrink-0`}>
         <Text className="text-xs font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
           {entry.time ? formatPlanTime(entry.time) : 'Any time'}
         </Text>
@@ -444,7 +452,7 @@ export function PlanRow({
           {!compact && entry.category ? (
             <View className="max-w-[128px] flex-row items-center gap-1.5 rounded-full border border-rule bg-paper px-2 py-0.5">
               {categoryColor ? <View className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor }} /> : null}
-              <Text numberOfLines={1} className="shrink text-[11px] font-semibold text-ink-mute">{entry.category}</Text>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink text-[11px] font-semibold text-ink-mute">{entry.category}</Text>
             </View>
           ) : null}
           <MotionPressable
@@ -468,7 +476,7 @@ export function PlanRow({
             className="h-11 min-w-11 flex-row items-center gap-1 rounded-lg bg-ember px-3"
           >
             <Play size={16} color={COLORS.paper} fill={COLORS.paper} />
-            <Text className="text-xs font-bold text-paper">Start</Text>
+            <Text maxFontSizeMultiplier={1.5} className="text-xs font-bold text-paper">Start</Text>
           </MotionPressable>
         ) : null}
       </View>
@@ -508,6 +516,9 @@ export function CompletedRow({
   const goal = session.goal.trim() || 'Focus rep';
   const startLabel = format(new Date(session.startTime), 'h:mm a');
   const Row = interactive ? MotionPressable : View;
+  // At large text the time column stops being a fixed-width side column so the time and outcome pill do not split.
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   const detailLabel = compact
     ? `${minutes} minutes${categoryLabel ? `, ${categoryLabel}` : ''}, ${status.label}${fromPlan ? ', View rep' : ''}`
     : `${status.label}${categoryLabel ? `, ${categoryLabel}` : ''}, Time ${minutes} minutes, ${session.targetDurationMinutes ? `Target ${session.targetDurationMinutes} minutes` : 'No target'}, Urges ${urges}${fromPlan ? ', Completed from a plan, View rep' : ''}`;
@@ -519,9 +530,9 @@ export function CompletedRow({
         {...rowAccessibility}
         style={{ minHeight: 44 }}
         hitSlop={{ top: 4, bottom: 4 }}
-        className="mb-2 flex-row items-center gap-2 rounded-xl border border-rule bg-paper-lift px-3 py-px"
+        className={`mb-2 flex-row items-center gap-2 rounded-xl border border-rule bg-paper-lift px-3 py-px${stacked ? ' flex-wrap' : ''}`}
       >
-        <View className="w-[80px] shrink-0">
+        <View className={`${stacked ? 'w-full' : 'w-[80px]'} shrink-0`}>
           <Text className="text-xs font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{startLabel}</Text>
         </View>
         <View className="min-w-0 flex-1">
@@ -531,7 +542,7 @@ export function CompletedRow({
           </Text>
         </View>
         <View className="items-end">
-          <Text className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.className}`}>{status.label}</Text>
+          <Text maxFontSizeMultiplier={1.3} className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.className}`}>{status.label}</Text>
           {fromPlan ? <Text className="text-xs font-semibold text-sage-deep">View rep ›</Text> : null}
         </View>
         <View importantForAccessibility="no" accessibilityElementsHidden>
@@ -547,19 +558,19 @@ export function CompletedRow({
       {...rowAccessibility}
       className="mb-3 rounded-xl border border-rule bg-paper-lift px-3 py-3"
     >
-      <View className="flex-row gap-2">
-        <View className="w-[68px] shrink-0">
+      <View className={stacked ? 'gap-2' : 'flex-row gap-2'}>
+        <View className={stacked ? 'flex-row flex-wrap items-center gap-2' : 'w-[68px] shrink-0'}>
           <Text className="text-xs font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{startLabel}</Text>
-          <Text className={`mt-1.5 self-start rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.className}`}>{status.label}</Text>
+          <Text maxFontSizeMultiplier={1.3} className={`${stacked ? '' : 'mt-1.5 '}self-start rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.className}`}>{status.label}</Text>
         </View>
-        <View className="flex-1">
+        <View className={stacked ? '' : 'flex-1'}>
           <View className="flex-row items-center justify-between gap-2">
             <Text className="shrink text-base leading-5 text-ink" numberOfLines={1} style={{ fontFamily: DISPLAY_FONT_BOLD }}>{goal}</Text>
             <View className="flex-row items-center gap-1">
               {categoryLabel ? (
                 <View className="max-w-[128px] flex-row items-center gap-1.5 rounded-full border border-rule bg-paper px-2 py-0.5">
                   {categoryColor ? <View className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor }} /> : null}
-                  <Text numberOfLines={1} className="shrink text-[11px] font-semibold text-ink-mute">{categoryLabel}</Text>
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="shrink text-[11px] font-semibold text-ink-mute">{categoryLabel}</Text>
                 </View>
               ) : null}
               <View importantForAccessibility="no" accessibilityElementsHidden>
@@ -581,7 +592,7 @@ export function CompletedRow({
             <Text className="font-bold text-ink">{`${urges}`}</Text>
           </Text>
           {fromPlan ? (
-            <View className="mt-2 flex-row items-center justify-between">
+            <View className="mt-2 flex-row flex-wrap items-center justify-between gap-x-2">
               <Text className="text-xs text-ink-mute">Completed from a plan</Text>
               <Text className="text-sm font-semibold text-sage-deep">View rep ›</Text>
             </View>
@@ -679,7 +690,7 @@ export function PlanActionSheet({
               ) : null}
             </View>
             {isPast ? (
-              <Text className="rounded-full border border-rule bg-paper-lift px-3 py-1 text-xs font-semibold text-ink-mute">Not completed</Text>
+              <Text maxFontSizeMultiplier={1.3} className="rounded-full border border-rule bg-paper-lift px-3 py-1 text-xs font-semibold text-ink-mute">Not completed</Text>
             ) : null}
           </View>
           <Text className="mb-3 text-sm text-ink-mute">

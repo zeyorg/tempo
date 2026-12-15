@@ -110,7 +110,7 @@ export function Button({
       style={style}
       className={`items-center justify-center ${sizeClass} ${variants[variant]} ${disabled ? 'opacity-50' : ''} ${className}`}
     >
-      <Text className={`text-center ${textClass} ${text[variant]}`}>{children}</Text>
+      <Text className={`text-center ${textClass} ${text[variant]}`} maxFontSizeMultiplier={1.5}>{children}</Text>
     </MotionPressable>
   );
 }
@@ -172,7 +172,7 @@ export function TextField({
       keyboardType={keyboardType}
       maxLength={maxLength}
       editable={editable}
-      className={`rounded-lg border border-rule bg-paper-lift px-4 py-3 ${textSize === 'base' ? 'text-base' : 'text-sm'} text-ink ${multiline ? 'min-h-24' : 'h-12'} ${className}`}
+      className={`rounded-lg border border-rule bg-paper-lift px-4 py-3 ${textSize === 'base' ? 'text-base' : 'text-sm'} text-ink ${multiline ? 'min-h-24' : 'min-h-12'} ${className}`}
     />
   );
 }
@@ -293,7 +293,7 @@ function BottomNavItem({
           strokeWidth={active ? 2.2 : 1.8}
         />
       </Animated.View>
-      <Animated.Text className="mt-1 text-[10px] font-bold uppercase tracking-wide" style={labelStyle}>
+      <Animated.Text className="mt-1 text-[10px] font-bold uppercase tracking-wide" style={labelStyle} numberOfLines={1} maxFontSizeMultiplier={1.3}>
         {item.label}
       </Animated.Text>
     </MotionPressable>

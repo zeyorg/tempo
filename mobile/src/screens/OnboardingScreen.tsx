@@ -65,6 +65,8 @@ function OnboardingSelectionRow({
   testID?: string;
 }) {
   const isOther = selectionMode === 'multi-select' && label === 'Other';
+  // Large text: let labels wrap instead of truncating (rows already use min-h).
+  const largeText = useWindowDimensions().fontScale > 1.5;
 
   return (
     <MotionPressable
@@ -81,11 +83,11 @@ function OnboardingSelectionRow({
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
-        <Text className="text-base font-semibold leading-5 text-ink" numberOfLines={detail ? 2 : 1}>
+        <Text className="text-base font-semibold leading-5 text-ink" numberOfLines={largeText ? undefined : detail ? 2 : 1}>
           {label}
         </Text>
         {detail ? (
-          <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={2}>
+          <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={largeText ? undefined : 2}>
             {detail}
           </Text>
         ) : null}
@@ -544,6 +546,7 @@ export function Onboarding({
               <View className="mb-7">
                 <Text
                   className="text-ink"
+                  maxFontSizeMultiplier={1.3}
                   style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40, marginBottom: 12 }}
                 >
                   {'Why are you\ntraining focus?'}
@@ -573,6 +576,7 @@ export function Onboarding({
               <View className="mb-8">
                 <Text
                   className="text-ink"
+                  maxFontSizeMultiplier={1.3}
                   style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40 }}
                 >
                   {'A muscle grows\non a schedule.'}
@@ -604,6 +608,7 @@ export function Onboarding({
               <View className="mb-5">
                 <Text
                   className="text-ink"
+                  maxFontSizeMultiplier={1.3}
                   style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40 }}
                 >
                   What pulls you out?
@@ -845,19 +850,20 @@ function CalculatingOverlay({
     <View className="flex-1 items-center justify-center gap-4 px-8" style={{ backgroundColor: PAPER }}>
       <Text
         className="mb-4 text-center text-ink"
+        maxFontSizeMultiplier={1.3}
         style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...TYPE_STYLES.body24Loose }}
       >
         Building your Focus Baseline...
       </Text>
       <Animated.View style={item1Style} className="flex-row items-center gap-3 self-stretch rounded-xl border border-rule bg-paper-lift px-4 py-3">
         <CheckCircle2 size={18} color={SAGE} strokeWidth={2} />
-        <AppText className="text-sm text-ink">
+        <AppText className="shrink text-sm text-ink">
           Frequency: <Text className="font-bold text-ink">{freqLabel}</Text>
         </AppText>
       </Animated.View>
       <Animated.View style={item2Style} className="flex-row items-center gap-3 self-stretch rounded-xl border border-rule bg-paper-lift px-4 py-3">
         <CheckCircle2 size={18} color={SAGE} strokeWidth={2} />
-        <AppText className="text-sm text-ink">
+        <AppText className="shrink text-sm text-ink">
           Escape route: <Text className="font-bold text-ink">{routeLabel}</Text>
         </AppText>
       </Animated.View>
@@ -886,6 +892,7 @@ function FocusBaselineReveal({
   const [showCalc, setShowCalc] = useState(false);
   const freq = trainingFrequency ?? 3;
   const freqDisplay = fmtFreq(freq);
+  const stacked = useWindowDimensions().fontScale > 1.5;
 
   const goalLabel = GOAL_OPTIONS.find(g => g.value === focusGoal)?.label ?? null;
 
@@ -898,6 +905,7 @@ function FocusBaselineReveal({
         </Text>
         <Text
           className="text-ink"
+          maxFontSizeMultiplier={1.3}
           style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 30, lineHeight: 36 }}
         >
           The {archetypeResult.label}
@@ -911,7 +919,7 @@ function FocusBaselineReveal({
           <View className="mt-3 flex-row flex-wrap gap-1.5">
             {escapeRoutes.map(route => (
               <View key={route} className="rounded-md border border-rule bg-paper-lift px-2.5 py-1">
-                <Text className="text-xs font-semibold text-ink-mute">{route}</Text>
+                <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold text-ink-mute">{route}</Text>
               </View>
             ))}
           </View>
@@ -949,12 +957,12 @@ function FocusBaselineReveal({
         </View>
 
         {/* Return loop row */}
-        <View className="flex-row items-center justify-between gap-4 border-b border-rule px-4 py-2">
-          <View className="min-w-0 flex-1">
+        <View className={`${stacked ? 'gap-1' : 'flex-row items-center justify-between gap-4'} border-b border-rule px-4 py-2`}>
+          <View className={stacked ? undefined : 'min-w-0 flex-1'}>
             <Text className="text-sm font-semibold text-ink-mute">Return loop</Text>
             <Text className="mt-0.5 text-base font-bold text-ink">0 returns</Text>
           </View>
-          <AppText className="max-w-[120px] text-right text-sm leading-5 text-ink-mute">
+          <AppText className={`${stacked ? 'text-left' : 'max-w-[120px] text-right'} text-sm leading-5 text-ink-mute`}>
             First comeback lands here.
           </AppText>
         </View>
@@ -993,7 +1001,7 @@ function FocusBaselineReveal({
         accessibilityState={{ expanded: showCalc }}
         className="mb-4 min-h-12 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4"
       >
-        <Text className="text-sm font-semibold text-ink-mute">How we calculated this</Text>
+        <Text className="shrink text-sm font-semibold text-ink-mute">How we calculated this</Text>
         {showCalc ? (
           <ChevronUp size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
         ) : (
@@ -1036,6 +1044,7 @@ function RepEndRow({
       >
         <Text
           className="text-sm font-bold"
+          maxFontSizeMultiplier={1.3}
           style={{ color: textColor, minWidth: 58, textAlign: 'center' }}
         >
           {label}
@@ -1051,10 +1060,11 @@ function RepEndRow({
 }
 
 function CalcRow({ label, value }: { label: string; value: string }) {
+  const stacked = useWindowDimensions().fontScale > 1.5;
   return (
-    <View className="flex-row items-start gap-2">
-      <Text className="w-24 text-sm font-bold text-ink-mute">{label}</Text>
-      <AppText className="min-w-0 flex-1 text-sm leading-5 text-ink-mute">{value}</AppText>
+    <View className={`${stacked ? 'gap-0.5' : 'flex-row items-start gap-2'}`}>
+      <Text className={`${stacked ? '' : 'w-24 '}text-sm font-bold text-ink-mute`}>{label}</Text>
+      <AppText className={`${stacked ? '' : 'min-w-0 flex-1 '}text-sm leading-5 text-ink-mute`}>{value}</AppText>
     </View>
   );
 }
@@ -1103,6 +1113,7 @@ function PaywallExitDrawer({
             <Text className="text-xs font-bold uppercase tracking-widest text-sage-deep">Premium is optional</Text>
             <Text
               className="mt-1 text-ink"
+              maxFontSizeMultiplier={1.3}
               style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30) }}
             >
               Want a smaller first step?
@@ -1304,6 +1315,7 @@ function TrialConfirmationStep({
 
       <Text
         className="text-ink"
+        maxFontSizeMultiplier={1.3}
         style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32), paddingBottom: 2 }}
       >
         {copy.confirmationTitle}
@@ -1484,9 +1496,9 @@ function FrequencyPicker({
   return (
     <View>
       <View className="mb-3 flex-row items-center">
-        <Text className="flex-1 text-sm text-ink-mute">1× / week</Text>
-        <Text className="flex-1 text-center text-base font-bold text-ink">{label}</Text>
-        <Text className="flex-1 text-right text-sm text-ink-mute">Daily</Text>
+        <Text maxFontSizeMultiplier={1.3} className="flex-1 text-sm text-ink-mute">1× / week</Text>
+        <Text maxFontSizeMultiplier={1.3} className="flex-1 text-center text-base font-bold text-ink">{label}</Text>
+        <Text maxFontSizeMultiplier={1.3} className="flex-1 text-right text-sm text-ink-mute">Daily</Text>
       </View>
       <View className={`flex-row ${optionGapClass}`}>
         {[1, 2, 3, 4, 5, 6, 7].map(day => {
@@ -1503,7 +1515,7 @@ function FrequencyPicker({
               accessibilityState={{ selected }}
               className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${selected ? 'bg-ember' : 'bg-paper-lift'}`}
             >
-              <Text className={`text-base font-medium ${selected ? 'text-paper' : 'text-ink'}`}>{day}</Text>
+              <Text maxFontSizeMultiplier={1.3} className={`text-base font-medium ${selected ? 'text-paper' : 'text-ink'}`}>{day}</Text>
             </MotionPressable>
           );
         })}
@@ -1522,7 +1534,7 @@ function TrainingTimeRow({ value, onPress }: { value: string | null | undefined;
       accessibilityHint="Choose an optional time for your training reminder."
       className="mt-4 min-h-[52px] flex-row items-center justify-between rounded-xl bg-paper-lift px-4"
     >
-      <Text className="text-base text-ink">{value === null ? 'No morning training reminder' : formatReminderTime(value ?? undefined)}</Text>
+      <Text className="shrink text-base text-ink">{value === null ? 'No morning training reminder' : formatReminderTime(value ?? undefined)}</Text>
       <ChevronRight size={20} color={COLORS.inkSoft} strokeWidth={2} />
     </MotionPressable>
   );
@@ -1564,7 +1576,8 @@ function GuidedRep({
 }) {
   const reduceMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.5;
   const ringSize = Math.min(300, width - insets.left - insets.right - 48);
   const [phase, setPhase] = useState<GuidedPhase>('intro');
   const [elapsed, setElapsed] = useState(0);
@@ -1787,10 +1800,18 @@ function GuidedRep({
   return (
     <View style={{ flex: 1 }}>
       {phase === 'intro' && (
-        <Animated.View style={[enterStyle, { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }]}>
-          <Text className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
+        <Animated.View style={[enterStyle, { flex: 1 }]}>
+          {/* Large text: scroll so "Start my first rep" stays reachable. */}
+          <ScrollView
+            style={{ flex: 1 }}
+            scrollEnabled={largeText}
+            showsVerticalScrollIndicator={largeText}
+            contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+          >
+          <Text maxFontSizeMultiplier={1.3} className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
           <Text
             className="text-center text-ink"
+            maxFontSizeMultiplier={1.3}
             style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...TYPE_STYLES.display32, paddingBottom: 2 }}
           >
             {"Let's do your first\nrep together."}
@@ -1801,6 +1822,7 @@ function GuidedRep({
           <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
             <Button onPress={startRep}>Start my first rep</Button>
           </View>
+          </ScrollView>
         </Animated.View>
       )}
 
@@ -1885,7 +1907,7 @@ function GuidedRep({
                 accessibilityLabel="I want to escape. Start an urge surf"
                 className="min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
               >
-                <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
+                <Text maxFontSizeMultiplier={1.5} className="text-center text-base font-bold text-paper">I want to escape</Text>
               </MotionPressable>
             </Animated.View>
           </View>
@@ -1899,6 +1921,7 @@ function GuidedRep({
             contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}
           >
             <Text
+              maxFontSizeMultiplier={1.3}
               style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: surfReady ? '#3d6648' : '#7a5533' }}
               className="font-bold uppercase"
             >
@@ -1923,6 +1946,7 @@ function GuidedRep({
             </View>
 
             <Animated.Text
+              maxFontSizeMultiplier={1.3}
               style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoftStrong }]}
               className="font-bold uppercase"
             >
@@ -1940,12 +1964,12 @@ function GuidedRep({
           </ScrollView>
 
           <View style={{ paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) }}>
-            <Text className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
+            <Text maxFontSizeMultiplier={1.3} className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
               Your pull
             </Text>
             <View className="mb-4 flex-row justify-center">
               <View className="rounded-lg border border-clay bg-clay/15 px-4 py-2">
-                <Text className="text-sm font-semibold text-clay-deep">{primaryRoute}</Text>
+                <Text maxFontSizeMultiplier={1.3} className="text-sm font-semibold text-clay-deep">{primaryRoute}</Text>
               </View>
             </View>
             <Animated.View style={backPulseStyle}>
@@ -1964,12 +1988,18 @@ function GuidedRep({
 
       {phase === 'returned' && (
         <Animated.View testID="guided-return-ack" style={[enterStyle, { flex: 1, paddingHorizontal: 12 }]}>
-          <View className="flex-1 items-center justify-center">
+          <ScrollView
+            style={{ flex: 1 }}
+            scrollEnabled={largeText}
+            showsVerticalScrollIndicator={largeText}
+            contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}
+          >
             <View className="mb-6 h-20 w-20 items-center justify-center rounded-full bg-sage/15">
               <RotateCcw size={38} color={SAGE} strokeWidth={1.9} />
             </View>
             <Text
               className="text-center text-ink"
+              maxFontSizeMultiplier={1.3}
               style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40 }}
             >
               You came back.
@@ -1977,7 +2007,7 @@ function GuidedRep({
             <AppText className="mt-3 max-w-[300px] text-center text-base leading-6 text-ink-mute">
               That's the loop. We'll count the real one when you start training.
             </AppText>
-          </View>
+          </ScrollView>
           <Animated.View
             style={[ctaRevealStyle, { width: '100%', maxWidth: 320, alignSelf: 'center' }]}
             pointerEvents={ctaReady ? 'auto' : 'none'}
@@ -2173,8 +2203,9 @@ function WelcomeRing({ reduceMotion, size }: { reduceMotion: boolean; size: numb
 // Step 1 welcome. Logo+wordmark lockup (matches the paywall lockup), breathing ring filling
 // the center, headline + subcopy below. Staged entrance; static under reduced motion.
 function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const compact = height < 740;
+  const largeText = fontScale > 1.5;
   const ringSize = compact ? 164 : 206;
   const ringBox = ringSize + 60; // WelcomeRing's svg footprint (glowPad 30 each side)
 
@@ -2207,11 +2238,8 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
   // Variant B: the logo lives INSIDE the ring (one brand unit, no second floating circle),
   // captioned by the wordmark, then the headline. Content-sized + top-anchored — NOT flex:1,
   // which would grow into Expo web's unbounded app root and push the CTA off short screens.
-  return (
-    // flex:1 + center so the hero sits in the optical middle and the slack is shared top/bottom,
-    // not dumped above the CTA. ponytail: the CTA is a sibling pinned by the parent; centering here
-    // does not push it off. (Known web-harness quirk at 667px viewport only — correct on device.)
-    <View className="flex-1 items-center justify-center">
+  const hero = (
+    <>
       {/* Explicit-size box so the logo centers over the ring on web (an abspos child without
           insets is not a flex item, so it would otherwise anchor top-left). Ring fills via an
           inset-0 overlay; the logo is the in-flow flex child the box centers. */}
@@ -2226,6 +2254,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <Animated.View style={headlineStyle} className="items-center">
           <Text
             className="text-center text-ink"
+            maxFontSizeMultiplier={1.3}
             style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32) }}
           >
             {'Focus is a muscle.\nTrain it like one.'}
@@ -2237,6 +2266,22 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
           </AppText>
         </Animated.View>
       </View>
-    </View>
+    </>
+  );
+
+  // Large text: scroll the hero so it never runs under the pinned "Let's go" CTA.
+  if (largeText) {
+    return (
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
+        {hero}
+      </ScrollView>
+    );
+  }
+
+  return (
+    // flex:1 + center so the hero sits in the optical middle and the slack is shared top/bottom,
+    // not dumped above the CTA. ponytail: the CTA is a sibling pinned by the parent; centering here
+    // does not push it off. (Known web-harness quirk at 667px viewport only — correct on device.)
+    <View className="flex-1 items-center justify-center">{hero}</View>
   );
 }

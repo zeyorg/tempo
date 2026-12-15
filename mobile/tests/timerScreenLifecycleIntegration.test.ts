@@ -239,8 +239,10 @@ const reactNative: any = {
   },
   findNodeHandle: (node: unknown) => node,
   Pressable: 'Pressable',
+  ScrollView: dummy,
   Text: dummy,
   View: dummy,
+  useWindowDimensions: () => ({ fontScale: 1, width: 375, height: 812, scale: 3 }),
 };
 
 const notificationModule = require('../src/shared/lib/notifications');

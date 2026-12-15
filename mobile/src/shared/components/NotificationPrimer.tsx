@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { MotionPressable } from './MotionPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -96,7 +96,14 @@ export function NotificationPrimer({
         backdropStyle,
       ]}
     >
-      <Pressable onPress={onDismiss} className="flex-1 items-center justify-center bg-paper/95 px-6">
+      <Pressable onPress={onDismiss} className="flex-1 bg-paper/95">
+        {/* Scrolls only when large text makes the content taller than the screen,
+            so the Enable button stays reachable; centered as before otherwise. */}
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}
+          showsVerticalScrollIndicator={false}
+        >
         <Animated.View
           style={[
             {
@@ -116,10 +123,11 @@ export function NotificationPrimer({
           <Bell size={38} color="#5c8567" strokeWidth={1.8} />
         </Animated.View>
 
-        <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
+        <Text maxFontSizeMultiplier={1.3} className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
           FIRST REP COMPLETE
         </Text>
         <Text
+          maxFontSizeMultiplier={1.3}
           className="mb-4 text-center font-bold text-ink"
           style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, paddingBottom: 4 }}
         >
@@ -139,9 +147,10 @@ export function NotificationPrimer({
             onPress={onEnable}
             accessibilityRole="button"
             accessibilityLabel="Enable reminders"
-            className="h-[60px] w-full items-center justify-center rounded-xl bg-sage px-6"
+            className="min-h-[60px] w-full items-center justify-center rounded-xl bg-sage px-6"
           >
             <Text
+              maxFontSizeMultiplier={1.5}
               className="text-center text-paper"
               style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body18, letterSpacing: 0.1 }}
             >
@@ -152,11 +161,12 @@ export function NotificationPrimer({
             onPress={onDismiss}
             accessibilityRole="button"
             accessibilityLabel="Not now"
-            className="h-[48px] w-full items-center justify-center"
+            className="min-h-[48px] w-full items-center justify-center"
           >
-            <Text className="text-sm font-semibold text-ink-faint">Not now</Text>
+            <Text maxFontSizeMultiplier={1.5} className="text-sm font-semibold text-ink-faint">Not now</Text>
           </MotionPressable>
         </Animated.View>
+        </ScrollView>
       </Pressable>
     </Animated.View>
   );

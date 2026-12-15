@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
+import { Alert, Platform, Text, useWindowDimensions, View } from 'react-native';
 import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronUp, Pencil, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { adjustClockTime, ClockTime, formatDurationLabel } from '../shared/lib/dateTime';
@@ -140,6 +140,8 @@ export function PlanSession({
   // is preempted by the Recovery suggestion once capacity drops under 30%.
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions, premium);
   const isLowFocusTank = capacityRemaining < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
   const [stop, setStop] = useState<IntensityStop>(
@@ -406,18 +408,18 @@ export function PlanSession({
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
         <IconButton icon={ArrowLeft} label="Back" onPress={onCancel} />
-        <Text className="text-lg font-bold text-ink">{title}</Text>
+        <Text className="shrink text-center text-lg font-bold text-ink">{title}</Text>
         <View className="h-10 w-10" />
       </View>
 
       {canUseScheduledRepTemplates && (
         <View className="mb-5 rounded-xl border border-rule bg-paper-lift p-4">
-          <View className="mb-3 flex-row items-center justify-between gap-3">
+          <View className="mb-3 flex-row flex-wrap items-center justify-between gap-3">
             <View className="flex-row items-center gap-2">
               <CalendarDays size={15} color={COLORS.sage} />
               <StatLabel className="mb-0">Use scheduled rep</StatLabel>
             </View>
-            <Text className="text-xs font-semibold text-ink-faint">Optional template</Text>
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold text-ink-faint">Optional template</Text>
           </View>
           <View className="gap-2">
             {visibleTemplateReps.map(rep => {
@@ -441,15 +443,15 @@ export function PlanSession({
                     {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
                   </View>
                   <View className="flex-1">
-                    <View className="flex-row items-center gap-1.5">
-                      <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                    <View className="flex-row flex-wrap items-center gap-1.5">
+                      <Text className="shrink text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
                       {repCategory && (
                         <View
                           className="flex-row items-center gap-1 self-start rounded-full border px-1.5 py-0.5"
                           style={{ borderColor: `${repCategory.color}66`, backgroundColor: `${repCategory.color}1A` }}
                         >
                           <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: repCategory.color }} />
-                          <Text className="text-xs font-semibold leading-3 text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
+                          <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold leading-3 text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
                         </View>
                       )}
                     </View>
@@ -512,6 +514,7 @@ export function PlanSession({
                   style={isNew && !isActive ? { borderColor: '#a37a4f', borderStyle: 'dashed' } : undefined}
                 >
                   <Text
+                    maxFontSizeMultiplier={1.3}
                     className={isActive ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
                     style={{ fontVariant: ['tabular-nums'] }}
                   >
@@ -547,6 +550,7 @@ export function PlanSession({
               </View>
               {roleLabel && (
                 <Text
+                  maxFontSizeMultiplier={1.3}
                   className="mt-0.5 text-center text-[8px] font-bold uppercase tracking-wide text-ink-faint"
                   style={{ maxWidth: 72 }}
                   numberOfLines={2}
@@ -556,6 +560,7 @@ export function PlanSession({
               )}
               {suggestionBadgeLabel && (
                 <Text
+                  maxFontSizeMultiplier={1.3}
                   className="mt-0.5 text-center text-[8px] font-bold uppercase tracking-wide text-ink-faint"
                   style={{ maxWidth: 72 }}
                   numberOfLines={2}
@@ -572,7 +577,7 @@ export function PlanSession({
           accessibilityLabel="Custom duration"
           className="rounded-lg border border-dashed border-rule bg-paper-lift px-3 py-2"
         >
-          <Text className="font-semibold text-ink-mute">Custom…</Text>
+          <Text maxFontSizeMultiplier={1.3} className="font-semibold text-ink-mute">Custom…</Text>
         </MotionPressable>
       </View>
 
@@ -604,8 +609,8 @@ export function PlanSession({
                   )
                 ))}
               </View>
-              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
-              <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
+              <Text maxFontSizeMultiplier={1.3} className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
                 {item.tag}
               </Text>
             </MotionPressable>
@@ -618,10 +623,10 @@ export function PlanSession({
       {/* Focus Tank drain preview */}
       <View className={`mb-5 rounded-xl border px-3 py-3 ${tankTone.card}`}>
         {/* Header: label + cost */}
-        <View className="mb-2 flex-row items-center justify-between">
+        <View className="mb-2 flex-row flex-wrap items-center justify-between gap-x-2">
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color={tankTone.icon} />
-            <Text className={`text-xs font-bold uppercase tracking-wider ${tankTone.text}`}>
+            <Text maxFontSizeMultiplier={1.3} className={`text-xs font-bold uppercase tracking-wider ${tankTone.text}`}>
               Focus Tank
             </Text>
           </View>
@@ -644,17 +649,17 @@ export function PlanSession({
         </View>
 
         {/* Footer: percentage + warning label */}
-        <View className="flex-row items-center justify-between">
+        <View className="flex-row flex-wrap items-center justify-between gap-x-2">
           <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {currentPct}% → {afterPct}% remaining
           </Text>
           {tankOverdraw && (
-            <Text className="text-xs font-bold uppercase tracking-wide text-rust-deep">
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-bold uppercase tracking-wide text-rust-deep">
               {tankEmpty ? 'Tank empty' : 'Tank near empty'}
             </Text>
           )}
           {tankShowWarn && (
-            <Text className="text-xs font-semibold uppercase tracking-wide text-ember">
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold uppercase tracking-wide text-ember">
               High drain
             </Text>
           )}
@@ -682,7 +687,7 @@ export function PlanSession({
               accessibilityLabel="Edit goal"
             >
               <Pencil size={12} color={COLORS.inkSoft} />
-              <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold text-ink-mute">Edit</Text>
             </MotionPressable>
           )}
         </View>
@@ -701,7 +706,7 @@ export function PlanSession({
             >
               {goal || 'What are you working on?'}
             </Text>
-            <Text className="ml-3 text-xs font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
+            <Text maxFontSizeMultiplier={1.3} className="ml-3 shrink-0 text-xs font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
           </MotionPressable>
         )}
       </View>
@@ -716,7 +721,7 @@ export function PlanSession({
         onLockedPress={() => setPaywallOpen(true)}
       />
 
-      <View className="flex-row gap-3">
+      <View className={stacked ? 'gap-3' : 'flex-row gap-3'}>
         {!manual && isLowFocusTank ? (
           // Low-tank friction (TEM-109): muted, desaturated color + a label hint.
           // Still fully tappable -- friction, not a gate.
@@ -725,16 +730,16 @@ export function PlanSession({
             accessibilityRole="button"
             accessibilityState={{ disabled: !canStart }}
             onPress={handleStart}
-            className={`min-h-[56px] flex-1 items-center justify-center rounded-xl bg-clay/80 px-5 py-4 ${!canStart ? 'opacity-50' : ''}`}
+            className={`min-h-[56px] ${stacked ? '' : 'flex-1 '}items-center justify-center rounded-xl bg-clay/80 px-5 py-4 ${!canStart ? 'opacity-50' : ''}`}
           >
-            <Text className="text-center text-base font-bold text-paper">Start Rep · Low Tank</Text>
+            <Text maxFontSizeMultiplier={1.5} className="text-center text-base font-bold text-paper">Start Rep · Low Tank</Text>
           </MotionPressable>
         ) : (
-          <Button disabled={!canStart} onPress={handleStart} className="flex-1">
+          <Button disabled={!canStart} onPress={handleStart} className={stacked ? '' : 'flex-1'}>
             {manual ? 'Log rep' : 'Start Rep'}
           </Button>
         )}
-        <Button variant="ghost" onPress={() => setManual(prev => !prev)} className="flex-1">
+        <Button variant="ghost" onPress={() => setManual(prev => !prev)} className={stacked ? '' : 'flex-1'}>
           {manual ? 'Live timer' : 'Log past rep'}
         </Button>
       </View>
@@ -827,16 +832,16 @@ export function PlanSession({
                   (schedDays.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
                 }
               >
-                <Text className={'text-xs font-bold ' + (schedDays.includes(day) ? 'text-ember' : 'text-ink-mute')}>
+                <Text maxFontSizeMultiplier={1.3} className={'text-xs font-bold ' + (schedDays.includes(day) ? 'text-ember' : 'text-ink-mute')}>
                   {label}
                 </Text>
               </MotionPressable>
             ))}
           </View>
 
-          <View className="flex-row gap-3">
-            <Button variant="teal" onPress={saveScheduledRep} className="flex-1">Add to schedule</Button>
-            <Button variant="secondary" onPress={() => setShowSchedulePanel(false)} className="flex-1">Cancel</Button>
+          <View className={stacked ? 'gap-3' : 'flex-row gap-3'}>
+            <Button variant="teal" onPress={saveScheduledRep} className={stacked ? '' : 'flex-1'}>Add to schedule</Button>
+            <Button variant="secondary" onPress={() => setShowSchedulePanel(false)} className={stacked ? '' : 'flex-1'}>Cancel</Button>
           </View>
         </View>
       )}

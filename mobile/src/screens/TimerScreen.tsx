@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, AppState, Modal, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -1245,6 +1245,9 @@ export function TimerView({
   };
 
   const insets = useSafeAreaInsets();
+  // AX sizes: let the timer body scroll instead of overlapping. No-op at default text size.
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.5;
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
   // After returning from an urge, show whether the comeback has "banked" yet.
@@ -1352,8 +1355,9 @@ export function TimerView({
           ]}
         >
           <Animated.View style={introContentStyle}>
-            <Text className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
+            <Text maxFontSizeMultiplier={1.3} className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
             <Text
+              maxFontSizeMultiplier={1.2}
               className="mb-6 text-center font-extrabold text-ink"
               style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display54, paddingBottom: 4 }}
               numberOfLines={1}
@@ -1364,7 +1368,7 @@ export function TimerView({
             </Text>
             <View className="flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
               <CalendarDays size={18} color="#a37a4f" />
-              <Text className="text-base font-bold text-clay-deep">{startBadge.consistencyLabel}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-base font-bold text-clay-deep">{startBadge.consistencyLabel}</Text>
             </View>
           </Animated.View>
         </Animated.View>
@@ -1389,12 +1393,13 @@ export function TimerView({
         importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
         style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}
       >
+        <ScrollIf enabled={largeText}>
         {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
           {state === 'leave' ? (
             <Animated.View key="leave" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
-              <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">
+              <Text maxFontSizeMultiplier={1.3} className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
               <Text
@@ -1431,6 +1436,7 @@ export function TimerView({
           ) : state === 'urge' ? (
             <Animated.View key="urge" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text
+                maxFontSizeMultiplier={1.3}
                 style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#3d6648' : '#7a5533' }}
                 className="font-bold uppercase"
               >
@@ -1461,6 +1467,7 @@ export function TimerView({
               </View>
 
               <Animated.Text
+                maxFontSizeMultiplier={1.3}
                 style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoftStrong }]}
                 className="font-bold uppercase"
               >
@@ -1505,17 +1512,17 @@ export function TimerView({
                 )}
               </View>
               <View style={{ minHeight: 96, maxWidth: 340, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
-                <Text className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text maxFontSizeMultiplier={1.3} className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
-                <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
+                <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={largeText ? 4 : 2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {shouldDisplayNearTargetReassurance && (
                   <Animated.Text
                     entering={FadeIn.duration(reduceMotion ? motion.duration.instant : NEAR_TARGET_REASSURANCE_ENTER_MS)}
                     className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute"
-                    numberOfLines={2}
+                    numberOfLines={largeText ? undefined : 2}
                   >
                     No rush. Going over just keeps counting.
                   </Animated.Text>
@@ -1532,10 +1539,11 @@ export function TimerView({
                     {/* shortcut: adjustsFontSizeToFit is typed iOS-only in RN 0.86.2 and Android ignores minimumFontScale, so the 12px floor holds on iOS at default text size only; upgrade after the device check. */}
                     <Text
                       className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage-deep' : 'text-clay-deep')}
-                      numberOfLines={1}
+                      numberOfLines={largeText ? undefined : 1}
                       adjustsFontSizeToFit
                       minimumFontScale={0.86}
-                      style={{ fontVariant: ['tabular-nums'] }}
+                      maxFontSizeMultiplier={1.3}
+                      style={{ fontVariant: ['tabular-nums'], ...(largeText ? { flexShrink: 1, textAlign: 'center' } : {}) }}
                     >
                       {returnBank.banked
                         ? 'Return banked · the comeback counts'
@@ -1543,7 +1551,7 @@ export function TimerView({
                     </Text>
                   </Animated.View>
                 ) : !shouldDisplayNearTargetReassurance ? (
-                  <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
+                  <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={largeText ? undefined : 2}>
                     {subline}
                   </Text>
                 ) : null}
@@ -1559,7 +1567,7 @@ export function TimerView({
             <View>
               {/* TEM-56/TEM-248: Timer management zone - goal adjustment stays secondary to Pause. */}
               {target > 0 && (
-                <Text className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                <Text maxFontSizeMultiplier={1.3} className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
                   Adjust goal
                 </Text>
               )}
@@ -1576,7 +1584,7 @@ export function TimerView({
                     }
                   >
                     <Minus size={12} color={COLORS.inkFaint} />
-                    <Text className="text-xs font-medium tracking-wide text-ink-faint">1 min</Text>
+                    <Text maxFontSizeMultiplier={1.3} className="text-xs font-medium tracking-wide text-ink-faint">1 min</Text>
                   </MotionPressable>
                 )}
                 <MotionPressable
@@ -1595,7 +1603,7 @@ export function TimerView({
                     className="min-h-[40px] flex-1 flex-row items-center justify-center gap-1 rounded-full border border-rule/50 bg-paper/70 py-2"
                   >
                     <Plus size={12} color={COLORS.inkFaint} />
-                    <Text className="text-xs font-medium tracking-wide text-ink-faint">1 min</Text>
+                    <Text maxFontSizeMultiplier={1.3} className="text-xs font-medium tracking-wide text-ink-faint">1 min</Text>
                   </MotionPressable>
                 )}
               </View>
@@ -1727,12 +1735,12 @@ export function TimerView({
           {state === 'urge' && (
             <View>
               <View className="mb-4" style={{ paddingTop: 4 }}>
-                <Text className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
+                <Text maxFontSizeMultiplier={1.3} className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
                   Escape route
                 </Text>
                 <View className="gap-2">
                   {categoryRows.map((row, rowIdx) => (
-                    <View key={rowIdx} className="flex-row justify-center gap-2">
+                    <View key={rowIdx} className="flex-row flex-wrap justify-center gap-2">
                       {row.map(cat => {
                         const active = selectedCategory === cat;
                         return (
@@ -1747,6 +1755,7 @@ export function TimerView({
                             }
                           >
                             <Text
+                              maxFontSizeMultiplier={1.3}
                               className={
                                 'text-sm font-semibold ' +
                                 (active ? 'text-clay-deep' : 'text-ink-faint')
@@ -1791,7 +1800,7 @@ export function TimerView({
 
           {state === 'paused' && (
             <View>
-              <Text className="mb-6 text-center text-xs font-bold uppercase tracking-widest text-ink-mute">
+              <Text maxFontSizeMultiplier={1.3} className="mb-6 text-center text-xs font-bold uppercase tracking-widest text-ink-mute">
                 Paused
               </Text>
               <MotionPressable
@@ -1806,6 +1815,7 @@ export function TimerView({
             </View>
           )}
         </View>
+        </ScrollIf>
       </View>
 
       {/* TEM-54: In-app sheet replaces window.confirm for "I'm done early" */}
@@ -1842,6 +1852,16 @@ export function TimerView({
       />
 
     </SafeAreaView>
+  );
+}
+
+// At AX text sizes the timer body can exceed the screen; scroll it there, plain passthrough otherwise.
+function ScrollIf({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
+      {children}
+    </ScrollView>
   );
 }
 

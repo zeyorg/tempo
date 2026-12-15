@@ -284,7 +284,7 @@ export function RitualView({
         </Text>
 
         {!isRecovery && (
-          <View className="mb-3 flex-row items-center justify-between">
+          <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <StatLabel className="mb-0">Your checklist</StatLabel>
             <MotionPressable
               onPress={handleEditPress}

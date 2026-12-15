@@ -92,7 +92,7 @@ Module._load = function rateSessionTestLoad(request: string, parent: any, isMain
   if (parent?.filename && path.resolve(parent.filename) === rateSessionPath) {
     const stubs: Record<string, unknown> = {
       react: ReactShim,
-      'react-native': { Text: 'Text', View: 'View', Keyboard: { dismiss: () => {} }, Alert: { alert: (...args: unknown[]) => { alertCalls.push(args); } } },
+      'react-native': { Text: 'Text', View: 'View', useWindowDimensions: () => ({ fontScale: 1, width: 375, height: 812 }), Keyboard: { dismiss: () => {} }, Alert: { alert: (...args: unknown[]) => { alertCalls.push(args); } } },
       'react-native-reanimated': reanimatedStub,
       'lucide-react-native': iconStubs,
       '../components': componentStubs,

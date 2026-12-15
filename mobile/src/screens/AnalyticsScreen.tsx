@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -493,7 +493,7 @@ export function AnalyticsView({
                   padding: 14,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: SKILL_STAGE_TEXT_COLOR[currentStage.id], marginBottom: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: SKILL_STAGE_TEXT_COLOR[currentStage.id], marginBottom: 6 }} maxFontSizeMultiplier={1.3}>
                   {currentStage.title}
                 </Text>
                 <Text style={{ fontSize: 13, lineHeight: 19, color: '#2e2622' }}>{currentStage.nextAction}</Text>
@@ -588,6 +588,7 @@ function CategoryAnalyticsCard({
   premium: boolean;
   onUnlock: () => void;
 }) {
+  const { fontScale } = useWindowDimensions();
   if (!premium) {
     return (
       <PremiumLockedRow
@@ -597,6 +598,7 @@ function CategoryAnalyticsCard({
         onPress={onUnlock}
         accessibilityLabel="Unlock per-category analytics with Premium"
         className="mb-5"
+        stacked={fontScale > 1.5}
       />
     );
   }
@@ -617,7 +619,7 @@ function CategoryAnalyticsCard({
         return (
           <View key={row.label} className={'py-3 ' + (index < rows.length - 1 ? 'border-b border-rule' : '')}>
             <View className="mb-2 flex-row items-center justify-between gap-3">
-              <View className="flex-row items-center gap-2">
+              <View className="shrink flex-row items-center gap-2">
                 <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: accent }} />
                 <Text className="text-sm font-semibold text-ink">{row.label}</Text>
               </View>
@@ -625,9 +627,9 @@ function CategoryAnalyticsCard({
                 {row.repCount} rep{row.repCount === 1 ? '' : 's'}
               </Text>
             </View>
-            <View className="flex-row items-center justify-between gap-3">
+            <View className={fontScale > 1.5 ? 'gap-1' : 'flex-row items-center justify-between gap-3'}>
               <ProgressBar value={row.returnRate ?? 0} color={accent} />
-              <Text className="min-w-[88px] text-right text-xs font-bold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              <Text className={`${fontScale > 1.5 ? '' : 'min-w-[88px] text-right '}text-xs font-bold text-ink-mute`} style={{ fontVariant: ['tabular-nums'] }}>
                 {rateLabel}
               </Text>
             </View>
@@ -653,7 +655,7 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
 function PlanBadge({ premium, onPress }: { premium: boolean; onPress?: () => void }) {
   const inner = (
     <View className={`rounded-full px-2 py-0.5 ${premium ? 'border border-ember/40 bg-ember/10' : 'border border-rule bg-paper-lift'}`}>
-      <Text className={`text-xs font-bold tracking-widest ${premium ? 'text-ember' : 'text-ink-faint'}`}>
+      <Text className={`text-xs font-bold tracking-widest ${premium ? 'text-ember' : 'text-ink-faint'}`} maxFontSizeMultiplier={1.3}>
         {premium ? '✦ PREMIUM' : 'FREE'}
       </Text>
     </View>
@@ -714,6 +716,8 @@ function ProfileHeader({
         ? { Icon: Cloud, title: 'Cloud sync on', detail: null, tint: TEAL }
         : null;
   const SyncStatusIcon = syncPresentation?.Icon;
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
 
   return (
     <View className="mb-6 pt-3">
@@ -722,11 +726,11 @@ function ProfileHeader({
           <User size={28} color={TEAL} strokeWidth={1.9} />
         </View>
         <View className="flex-1">
-          <View className="flex-row items-center gap-2">
+          <View className="flex-row flex-wrap items-center gap-2">
             <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30Tight }}>You</Text>
             <PlanBadge premium={premium ?? false} onPress={!premium ? onUpgrade : undefined} />
           </View>
-          <Text className="mt-0.5 text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">Training Profile</Text>
+          <Text className="mt-0.5 text-xs font-bold uppercase tracking-[1.8px] text-ink-faint" maxFontSizeMultiplier={1.3}>Training Profile</Text>
         </View>
         {onOpenSettings && (
           <MotionPressable
@@ -748,7 +752,7 @@ function ProfileHeader({
       </View>
       {accountEmail || hasVerifiedAccount ? (
         <View className="mt-5">
-          <Text className="text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">{accountEmail ? 'Signed in as' : 'Signed in'}</Text>
+          <Text className="text-xs font-bold uppercase tracking-[1.8px] text-ink-faint" maxFontSizeMultiplier={1.3}>{accountEmail ? 'Signed in as' : 'Signed in'}</Text>
           <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail || 'Tempo account'}</Text>
           {syncPresentation && SyncStatusIcon ? (
             <View
@@ -770,15 +774,15 @@ function ProfileHeader({
       ) : (
         <>
           {(onOpenSignUp || onOpenSignIn) && (
-            <View className="mt-5 flex-row gap-3">
+            <View className={`mt-5 gap-3 ${stacked ? '' : 'flex-row'}`}>
               {onOpenSignUp && (
                 <MotionPressable
                   onPress={onOpenSignUp}
                   accessibilityRole="button"
                   accessibilityLabel="Create account"
-                  className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+                  className={`${stacked ? '' : 'flex-1 '}min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3`}
                 >
-                  <Text className="text-base font-bold text-ink">Create account</Text>
+                  <Text className="text-base font-bold text-ink" maxFontSizeMultiplier={1.5}>Create account</Text>
                 </MotionPressable>
               )}
               {onOpenSignIn && (
@@ -786,9 +790,9 @@ function ProfileHeader({
                   onPress={onOpenSignIn}
                   accessibilityRole="button"
                   accessibilityLabel="Sign in"
-                  className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+                  className={`${stacked ? '' : 'flex-1 '}min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3`}
                 >
-                  <Text className="text-base font-bold text-ink">Sign in</Text>
+                  <Text className="text-base font-bold text-ink" maxFontSizeMultiplier={1.5}>Sign in</Text>
                 </MotionPressable>
               )}
             </View>
@@ -823,6 +827,8 @@ function StaminaCard({
   const tankGrowsTomorrow = nextResetCapacity > focusTank.capacityPoints;
   const isMaxLevel = stamina.isMaxLvl;
   const nextLocked = isLevelLocked(stamina.level + 1, premium);
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
       <MotionPressable
@@ -831,7 +837,7 @@ function StaminaCard({
         accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, ${nextLocked ? 'free tier max' : 'max level reached'}. Open level progression.` : `Level ${stamina.level}, ${formatDurationLabel(stamina.currentDurationTarget)} range. Open level progression.`}
         className="p-4 pb-3"
       >
-        <View className="flex-row items-center gap-4">
+        <View className={stacked ? 'items-start gap-4' : 'flex-row items-center gap-4'}>
           <SegmentedProgressArc
             total={isMaxLevel ? 1 : Math.max(1, stamina.completionsRequired)}
             filled={isMaxLevel ? 1 : stamina.completionsHit}
@@ -841,12 +847,12 @@ function StaminaCard({
             strokeWidth={14}
             gapDegrees={4}
           >
-            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Level</Text>
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, fontVariant: ['tabular-nums'] }}>
+            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.2}>Level</Text>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.2}>
               {stamina.level}
             </Text>
           </SegmentedProgressArc>
-          <View className="flex-1">
+          <View className={stacked ? 'self-stretch' : 'flex-1'}>
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
                 <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>
@@ -867,8 +873,8 @@ function StaminaCard({
         accessibilityLabel="Open Focus Tank breakdown."
         className="border-t border-rule px-4 pb-4 pt-3"
       >
-        <View className="mb-2 flex-row items-baseline justify-between gap-2">
-          <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
+        <View className="mb-2 flex-row flex-wrap items-baseline justify-between gap-2">
+          <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.3}>Focus Tank</Text>
           <Text className="text-sm font-bold leading-5" style={{ color: focusTankColor, fontVariant: ['tabular-nums'] }}>
             {Math.round(focusTank.remainingPercent)}% left
           </Text>
@@ -969,28 +975,30 @@ function RepStatusDistribution({ clean, returned, escaped, total }: { clean: num
     returned: CLAY,
     escaped: EMBER,
   });
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
     <Card className="mb-5">
-      <View className="mb-3 flex-row items-center justify-between">
+      <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3">
         <StatLabel className="mb-0">How reps end</StatLabel>
         <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
           {total} rep{total === 1 ? '' : 's'}
         </Text>
       </View>
-      <View className="flex-row items-center gap-4">
+      <View className={stacked ? 'items-start gap-4' : 'flex-row items-center gap-4'}>
         {total > 0 ? (
           <DonutChart slices={rows.map(row => ({ key: row.key, value: row.value, color: row.color }))}>
-            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Total</Text>
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
+            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.2}>Total</Text>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.2}>
               {total}
             </Text>
           </DonutChart>
         ) : (
           <View className="h-[116px] w-[116px] items-center justify-center rounded-full bg-paper">
-            <Text className="text-xs font-semibold text-ink-faint">No reps yet</Text>
+            <Text className="text-xs font-semibold text-ink-faint" maxFontSizeMultiplier={1.2}>No reps yet</Text>
           </View>
         )}
-        <View className="flex-1 gap-4">
+        <View className={stacked ? 'gap-4 self-stretch' : 'flex-1 gap-4'}>
           {rows.map(row => <ChartRankRow key={row.key} row={row} />)}
         </View>
       </View>
@@ -1017,7 +1025,7 @@ function LifetimeTotalsStrip({ totals }: { totals: ReturnType<typeof getLifetime
             <Text className="mt-1.5 text-lg font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontVariant: ['tabular-nums'] }}>
               {cell.value}
             </Text>
-            <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">{cell.label}</Text>
+            <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.3}>{cell.label}</Text>
           </View>
         );
       })}
@@ -1070,9 +1078,9 @@ function LockedPreviewChartDeck() {
   return (
     <View className="mb-3 gap-2">
       <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <View className="mb-2 flex-row items-center justify-between">
-          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Return rate by week</Text>
-          <Text className="text-xs font-semibold text-ink-mute">Example</Text>
+        <View className="mb-2 flex-row flex-wrap items-center justify-between gap-2">
+          <Text className="shrink text-xs font-bold uppercase tracking-widest text-ink-faint" maxFontSizeMultiplier={1.3}>Return rate by week</Text>
+          <Text className="text-xs font-semibold text-ink-mute" maxFontSizeMultiplier={1.3}>Example</Text>
         </View>
         <Text className="mb-1 text-xs leading-4 text-ink-mute">Share of reps with an urge that ended in a return</Text>
         <LineChart
@@ -1083,21 +1091,21 @@ function LockedPreviewChartDeck() {
           trackColor={RULE}
           height={102}
         />
-        <View className="mt-1 flex-row justify-between">
+        <View className="mt-1 flex-row flex-wrap justify-between gap-x-3">
           <Text className="text-xs text-ink-mute">Week 1: 42%</Text>
           <Text className="text-xs text-ink-mute">Week 5: 72%</Text>
         </View>
       </View>
 
       <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <View className="mb-1 flex-row items-center justify-between">
-          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">How reps end</Text>
-          <Text className="text-xs font-semibold text-ink-mute">Example</Text>
+        <View className="mb-1 flex-row flex-wrap items-center justify-between gap-2">
+          <Text className="shrink text-xs font-bold uppercase tracking-widest text-ink-faint" maxFontSizeMultiplier={1.3}>How reps end</Text>
+          <Text className="text-xs font-semibold text-ink-mute" maxFontSizeMultiplier={1.3}>Example</Text>
         </View>
         <View className="flex-row items-center gap-3">
           <DonutChart slices={PREVIEW_OUTCOME_SLICES} size={126} innerRadius={38} outerRadius={58}>
-            <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
-            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">reps</Text>
+            <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.2}>43</Text>
+            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.2}>reps</Text>
           </DonutChart>
           <View className="flex-1 gap-2">
             {[
@@ -1162,6 +1170,8 @@ function PremiumTrendsCard({
   onUnlock: () => void;
 }) {
   const [selectedRange, setSelectedRange] = useState<ReturnRateTrendRange>('recent');
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
 
   if (!premium) {
     return (
@@ -1192,14 +1202,14 @@ function PremiumTrendsCard({
   return (
     <>
       <Card className="mb-4 p-4">
-        <View className="mb-4 flex-row items-start justify-between gap-3">
-          <View className="flex-1">
+        <View className={stacked ? 'mb-4 gap-1' : 'mb-4 flex-row items-start justify-between gap-3'}>
+          <View className={stacked ? '' : 'flex-1'}>
             <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Return rate</Text>
             <Text className="mt-1 text-xs leading-4 text-ink-mute">{subtitle}</Text>
           </View>
           {rangeReturnRate !== null && (
             <Text
-              className="min-w-[68px] text-right text-2xl font-bold text-ink"
+              className={`${stacked ? '' : 'min-w-[68px] text-right '}text-2xl font-bold text-ink`}
               style={{ fontVariant: ['tabular-nums'], lineHeight: TYPE_STYLES.body24.lineHeight }}
             >
               {Math.round(rangeReturnRate * 100)}%
@@ -1219,7 +1229,7 @@ function PremiumTrendsCard({
                   accessibilityLabel={range === 'recent' ? 'Show recent 30 day return rate trend' : 'Show longer return rate trend'}
                   className={`flex-1 rounded-lg py-2 ${active ? 'bg-paper-lift' : ''}`}
                 >
-                  <Text className={`text-center text-xs font-bold ${active ? 'text-ink' : 'text-ink-mute'}`}>{range === 'recent' ? '30D' : 'Trend'}</Text>
+                  <Text className={`text-center text-xs font-bold ${active ? 'text-ink' : 'text-ink-mute'}`} maxFontSizeMultiplier={1.3}>{range === 'recent' ? '30D' : 'Trend'}</Text>
                 </MotionPressable>
               );
             })}
@@ -1238,7 +1248,7 @@ function PremiumTrendsCard({
               fillColor={TEAL}
               trackColor={RULE}
             />
-            <View className="mt-2 flex-row justify-between">
+            <View className="mt-2 flex-row flex-wrap justify-between gap-x-3">
               <Text className="text-xs font-semibold text-ink-faint">{format(validPoints[0].weekStart, 'MMM d')}</Text>
               <Text className="text-xs font-semibold text-ink-faint">{endLabel}</Text>
             </View>
@@ -1254,13 +1264,13 @@ function PremiumTrendsCard({
         {durationFourWeeksAgo === null || durationThisWeek === null ? (
           <Text className="text-sm leading-5 text-ink-mute">Keep training - this stat unlocks after 4 weeks</Text>
         ) : (
-          <View className="flex-row items-center justify-between gap-3">
+          <View className={stacked ? 'items-start gap-2' : 'flex-row items-center justify-between gap-3'}>
             <View>
               <Text className="text-xs font-semibold text-ink-faint">4 weeks ago</Text>
               <Text className="mt-1 text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{durationFourWeeksAgo} min</Text>
             </View>
             <ChevronRight size={18} color={COLORS.inkSoft} />
-            <View className="items-end">
+            <View className={stacked ? '' : 'items-end'}>
               <Text className="text-xs font-semibold text-ink-faint">This week</Text>
               <Text className="mt-1 text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{durationThisWeek} min</Text>
             </View>
@@ -1307,7 +1317,7 @@ function CommitmentCard({
   const met = trainingDaysThisWeek >= target;
   return (
     <Card className="mb-4">
-      <View className="mb-2 flex-row items-center justify-between">
+      <View className="mb-2 flex-row flex-wrap items-center justify-between gap-x-3">
         <StatLabel className="mb-0">This week's commitment</StatLabel>
         <Text className="text-xs font-bold" style={{ color: met ? COLORS.sageDeep : COLORS.inkSoftStrong, fontVariant: ['tabular-nums'] }}>
           {trainingDaysThisWeek}/{target} days
@@ -1338,23 +1348,26 @@ function FreeReturnLoopCard({
   const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
   const returnedChances = returnRateReady ? Math.round((returnRate || 0) * returnAttempts) : 0;
   const returnRatePercent = returnRateReady ? Math.round((returnRate || 0) * 100) : 0;
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
 
   return (
     <View className="mb-5">
-      <Text className="mb-3 text-xs font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
+      <Text className="mb-3 text-xs font-bold uppercase tracking-[1.6px] text-ink-faint" maxFontSizeMultiplier={1.3}>The return loop</Text>
       <View className="rounded-lg border border-rule bg-paper-lift p-3.5">
         {hasReturns ? (
-          <View className="flex-row items-center gap-3">
+          <View className={`flex-row items-center gap-3${stacked ? ' flex-wrap' : ''}`}>
             <View className="h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
               <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
             </View>
             <Text
               className="text-ink"
               style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40Tall, fontVariant: ['tabular-nums'] }}
+              maxFontSizeMultiplier={1.2}
             >
               {returns}
             </Text>
-            <View className="flex-1">
+            <View className={stacked ? 'w-full' : 'flex-1'}>
               <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body18, color: COLORS.ink }}>
                 returned rep{returns === 1 ? '' : 's'}
               </Text>
@@ -1376,8 +1389,8 @@ function FreeReturnLoopCard({
 
         {returnRateReady && (
           <View className="mt-3 border-t border-rule pt-3">
-            <View className="flex-row items-baseline justify-between gap-3">
-              <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Return rate</Text>
+            <View className="flex-row flex-wrap items-baseline justify-between gap-3">
+              <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.3}>Return rate</Text>
               <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                 {returnRatePercent}%
               </Text>
@@ -1425,23 +1438,26 @@ function HeroSummary({
   const returnRatePercent = returnRateReady ? Math.round((returnRate || 0) * 100) : 0;
   const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
     <View className="mb-5">
-      <Text className="mb-3 text-xs font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
+      <Text className="mb-3 text-xs font-bold uppercase tracking-[1.6px] text-ink-faint" maxFontSizeMultiplier={1.3}>The return loop</Text>
       {hasReturns ? (
         <>
           <View className="rounded-lg border border-rule bg-paper-lift p-3.5">
-            <View className="flex-row items-center gap-3">
+            <View className={`flex-row items-center gap-3${stacked ? ' flex-wrap' : ''}`}>
               <View className="h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
                 <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
               </View>
               <Text
                 className="text-ink"
                 style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40Tall, fontVariant: ['tabular-nums'] }}
+                maxFontSizeMultiplier={1.2}
               >
                 {returns}
               </Text>
-              <View className="flex-1">
+              <View className={stacked ? 'w-full' : 'flex-1'}>
                 <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body18, color: COLORS.ink }}>
                   returned rep{returns === 1 ? '' : 's'}
                 </Text>
@@ -1455,8 +1471,8 @@ function HeroSummary({
 
             {returnRateReady && (
               <View className="mt-3 border-t border-rule pt-3">
-                <View className="flex-row items-baseline justify-between gap-3">
-                  <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">
+                <View className="flex-row flex-wrap items-baseline justify-between gap-3">
+                  <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.3}>
                     Return rate
                   </Text>
                   <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
@@ -1487,13 +1503,14 @@ function HeroSummary({
         </>
       )}
 
-      <View className="mt-4 flex-row gap-3">
+      <View className={stacked ? 'mt-4 gap-3' : 'mt-4 flex-row gap-3'}>
         <SnapshotCard
           icon={Route}
           value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
           label="Top route"
           detail={routeReady ? `${topRouteCount} of ${totalUrges} urges` : 'Needs five routes'}
           color={EMBER}
+          stacked={stacked}
         />
         <SnapshotCard
           icon={HeartPulse}
@@ -1503,6 +1520,7 @@ function HeroSummary({
           color={TEAL}
           onInfoPress={() => setShowFuseInfo(prev => !prev)}
           infoVisible={showFuseInfo}
+          stacked={stacked}
         />
         <SnapshotCard
           icon={Dumbbell}
@@ -1510,6 +1528,7 @@ function HeroSummary({
           label="Today"
           detail={`${urgesHandled} handled`}
           color={CLAY}
+          stacked={stacked}
         />
       </View>
 
@@ -1532,6 +1551,7 @@ function SnapshotCard({
   color,
   onInfoPress,
   infoVisible,
+  stacked = false,
 }: {
   icon: LucideIcon;
   value: string;
@@ -1540,9 +1560,10 @@ function SnapshotCard({
   color: string;
   onInfoPress?: () => void;
   infoVisible?: boolean;
+  stacked?: boolean;
 }) {
   return (
-    <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
+    <View className={`${stacked ? '' : 'flex-1 '}rounded-lg border border-rule bg-paper-lift p-3`}>
       <View className="mb-2 flex-row items-center justify-between gap-1">
         <View className="h-7 w-7 items-center justify-center rounded-md bg-paper">
           <Icon size={14} color={color} strokeWidth={2} />
@@ -1589,7 +1610,7 @@ function MilestoneSpotlight({ achievement }: { achievement: Achievement }) {
           )}
         </View>
         <View className="flex-1">
-          <Text className="text-xs font-bold uppercase tracking-wide text-ember">Latest milestone</Text>
+          <Text className="text-xs font-bold uppercase tracking-wide text-ember" maxFontSizeMultiplier={1.3}>Latest milestone</Text>
           <Text className="mt-0.5 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body18 }} numberOfLines={1}>{achievement.title}</Text>
           <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{achievement.description}</Text>
         </View>
@@ -1666,16 +1687,18 @@ function Sparkline({ series, metricKey }: { series: (number | null)[]; metricKey
 }
 
 function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
     <Card className="mb-5">
       {trend.metrics.map((m, i) => (
         <View key={m.key} className={`py-3 ${i === trend.metrics.length - 1 ? '' : 'border-b border-rule'}`}>
-          <View className="mb-3 flex-row items-start justify-between gap-3">
-            <View className="flex-1">
+          <View className={stacked ? 'mb-3 gap-1' : 'mb-3 flex-row items-start justify-between gap-3'}>
+            <View className={stacked ? '' : 'flex-1'}>
               <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body20, color: COLORS.ink }}>{m.label}</Text>
-              <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{m.caption}</Text>
+              <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={stacked ? undefined : 2}>{m.caption}</Text>
             </View>
-            <View className="items-end">
+            <View className={stacked ? 'items-start' : 'items-end'}>
               <Text
                 className="text-ink"
                 style={{
@@ -1686,7 +1709,7 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
               >
                 {formatTrendValue(m)}
               </Text>
-              <View className="mt-1 min-h-[18px] items-end">
+              <View className={`mt-1 min-h-[18px] ${stacked ? 'items-start' : 'items-end'}`}>
                 <DeltaChip m={m} />
               </View>
             </View>
@@ -1712,7 +1735,7 @@ function LoadLegendDot({ color, label }: { color: string; label: string }) {
   return (
     <View className="flex-row items-center gap-1">
       <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: color }} />
-      <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{label}</Text>
+      <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute" maxFontSizeMultiplier={1.3}>{label}</Text>
     </View>
   );
 }
@@ -1746,7 +1769,7 @@ function WeeklyGraph({
   return (
     <Card className="mb-5 p-4">
       <View className="mb-4">
-        <View className="flex-row items-center justify-between gap-3">
+        <View className="flex-row flex-wrap items-center justify-between gap-3">
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Loose }}>Training load</Text>
           {premium ? (
             <View className="flex-row items-center gap-1">
@@ -1806,7 +1829,7 @@ function WeeklyGraph({
                   style={{ height, backgroundColor: barColor, opacity: isActive ? 0.92 : 0.65 }}
                 />
               </View>
-              <Text className="mt-2 text-xs font-bold uppercase text-ink-faint">{format(day.date, 'EEE')}</Text>
+              <Text className="mt-2 text-xs font-bold uppercase text-ink-faint" maxFontSizeMultiplier={1.2}>{format(day.date, 'EEE')}</Text>
             </MotionPressable>
           );
         })}
@@ -1817,7 +1840,7 @@ function WeeklyGraph({
         </Text>
       )}
 
-      <View className="mt-3 flex-row items-center justify-end gap-3">
+      <View className="mt-3 flex-row flex-wrap items-center justify-end gap-3">
         <LoadLegendDot color={TEAL} label="Light" />
         <LoadLegendDot color={CLAY} label="Solid" />
         <LoadLegendDot color={RUST} label="Heavy" />
@@ -1829,7 +1852,7 @@ function WeeklyGraph({
 function ChallengeRow({ view }: { view: ActiveChallengeView }) {
   return (
     <View className="mt-2">
-      <View className="mb-1 flex-row items-center justify-between">
+      <View className="mb-1 flex-row flex-wrap items-center justify-between gap-x-3">
         <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{view.definition.name}</Text>
         <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{view.progress}/{view.target}</Text>
       </View>
@@ -1873,7 +1896,7 @@ function TrainingMilestonesCard({ entries }: { entries: ChallengeProgress[] }) {
                 <ChallengeIcon size={16} color={color} strokeWidth={1.9} />
               </View>
               <View className="flex-1">
-                <Text className="text-xs font-bold uppercase tracking-wide" style={{ color }}>Challenge complete</Text>
+                <Text className="text-xs font-bold uppercase tracking-wide" style={{ color }} maxFontSizeMultiplier={1.3}>Challenge complete</Text>
                 <Text className="mt-1 font-semibold text-ink" numberOfLines={1}>{def.name}</Text>
                 <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{def.description}</Text>
               </View>
@@ -1905,7 +1928,7 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
 
   return (
     <Card className="mb-5">
-      <View className="mb-3 flex-row items-center justify-between">
+      <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3">
         <StatLabel className="mb-0">Consistency · 14 weeks</StatLabel>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
           {totalActiveDays}d · {totalMinutes}m
@@ -1938,7 +1961,7 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
         </Text>
       )}
       <View className="mt-3 flex-row items-center justify-end gap-1.5">
-        <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Less</Text>
+        <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute" maxFontSizeMultiplier={1.3}>Less</Text>
         {[0, 0.32, 0.55, 0.75, 1].map((step, i) => (
           <View
             key={i}
@@ -1950,7 +1973,7 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
             }}
           />
         ))}
-        <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">More</Text>
+        <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute" maxFontSizeMultiplier={1.3}>More</Text>
       </View>
     </Card>
   );
@@ -1963,9 +1986,11 @@ function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
   // instead of importing the shared helpers those three screens already use.
   const dayLabels = formatScheduledRepDays(rep);
   const timeLabel = formatScheduledRepTime(rep);
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
   return (
-    <View className={`flex-row items-center justify-between py-2 ${last ? '' : 'border-b border-rule'}`}>
-      <View className="flex-1">
+    <View className={`flex-row items-center py-2 ${stacked ? 'flex-wrap' : 'justify-between'} ${last ? '' : 'border-b border-rule'}`}>
+      <View className={stacked ? 'w-full' : 'flex-1'}>
         <Text className="text-sm font-semibold text-ink" numberOfLines={1}>
           {rep.label || 'Rep'} · {formatDurationLabel(rep.durationMinutes)}
         </Text>
@@ -2020,8 +2045,8 @@ function AchievementBadge({ achievement, onPress }: { achievement: Achievement; 
           </View>
         )}
       </View>
-      <Text style={{ textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#1e1714' }} numberOfLines={2}>{achievement.title}</Text>
-      <Text style={{ marginTop: 2, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: achievement.unlocked ? (category?.textColor ?? category?.color) : COLORS.inkSoftStrong }} numberOfLines={1}>
+      <Text style={{ textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#1e1714' }} numberOfLines={2} maxFontSizeMultiplier={1.5}>{achievement.title}</Text>
+      <Text style={{ marginTop: 2, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: achievement.unlocked ? (category?.textColor ?? category?.color) : COLORS.inkSoftStrong }} numberOfLines={1} maxFontSizeMultiplier={1.3}>
         {caption}
       </Text>
     </MotionPressable>
@@ -2089,13 +2114,15 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const showCategoryDonut = canShowShareDonut(insights.totalUrges, insights.categoryShares.length, URGE_CONFIDENCE_THRESHOLD);
   const selectedBucket = selectedHour === null ? null : insights.hourBuckets.find(bucket => bucket.hour === selectedHour) || null;
   const selectedLabel = peakLabel(selectedBucket?.hour ?? null);
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.5;
 
   return (
     <View className="mb-5">
       {/* Top route */}
       {insights.topRoute && (
         <Card className="mb-3">
-          <View className="mb-3 flex-row items-center justify-between">
+          <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3">
             <StatLabel className="mb-0">Top escape route</StatLabel>
             <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
               {insights.totalUrges} urge{insights.totalUrges === 1 ? '' : 's'} total
@@ -2103,7 +2130,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
           </View>
           {routeConfident ? (
             <>
-              <View className="mb-3 flex-row items-center gap-4">
+              <View className={stacked ? 'mb-3 items-start gap-4' : 'mb-3 flex-row items-center gap-4'}>
                 {showRouteDonut && (
                   <DonutChart
                     size={108}
@@ -2111,14 +2138,14 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                     outerRadius={49}
                     slices={routeRows.map(row => ({ key: row.key, value: row.value, color: row.color }))}
                   >
-                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.2}>
                       {Math.round(insights.topRoute.share * 100)}%
                     </Text>
-                    <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Top</Text>
+                    <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.2}>Top</Text>
                   </DonutChart>
                 )}
-                <View className="flex-1">
-                  <Text className="text-2xl font-bold text-ink" numberOfLines={2}>{insights.topRoute.route}</Text>
+                <View className={stacked ? 'self-stretch' : 'flex-1'}>
+                  <Text className="text-2xl font-bold text-ink" numberOfLines={stacked ? undefined : 2}>{insights.topRoute.route}</Text>
                   <Text className="mt-1 text-xs leading-4 text-ink-mute">
                     Most common escape route.
                   </Text>
@@ -2148,7 +2175,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
       {/* Hour-of-day pattern */}
       {peak && (
         <Card className="mb-3">
-          <View className="mb-3 flex-row items-center justify-between">
+          <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3">
             <StatLabel className="mb-0">When urges hit</StatLabel>
             <Text className="text-xs font-semibold text-ember">Peak {peak}</Text>
           </View>
@@ -2181,11 +2208,11 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
             })}
           </View>
           <View className="mt-1 flex-row justify-between">
-            <Text className="text-xs text-ink-faint">12am</Text>
-            <Text className="text-xs text-ink-faint">6am</Text>
-            <Text className="text-xs text-ink-faint">12pm</Text>
-            <Text className="text-xs text-ink-faint">6pm</Text>
-            <Text className="text-xs text-ink-faint">11pm</Text>
+            <Text className="text-xs text-ink-faint" maxFontSizeMultiplier={1.3}>12am</Text>
+            <Text className="text-xs text-ink-faint" maxFontSizeMultiplier={1.3}>6am</Text>
+            <Text className="text-xs text-ink-faint" maxFontSizeMultiplier={1.3}>12pm</Text>
+            <Text className="text-xs text-ink-faint" maxFontSizeMultiplier={1.3}>6pm</Text>
+            <Text className="text-xs text-ink-faint" maxFontSizeMultiplier={1.3}>11pm</Text>
           </View>
           {selectedBucket && selectedLabel && (
             <View className="mt-3 flex-row overflow-hidden rounded-lg border border-rule" style={{ backgroundColor: 'rgba(163,48,40,0.04)' }}>
@@ -2227,19 +2254,19 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
           <StatLabel className="mb-0">Urge triggers</StatLabel>
           <Text className="mb-3 text-xs text-ink-faint">Most logged urge labels.</Text>
           {showCategoryDonut && (
-            <View className="mb-3 flex-row items-center gap-4">
+            <View className={stacked ? 'mb-3 items-start gap-4' : 'mb-3 flex-row items-center gap-4'}>
               <DonutChart
                 size={104}
                 innerRadius={30}
                 outerRadius={47}
                 slices={categoryRows.map(row => ({ key: row.key, value: row.value, color: row.color }))}
               >
-                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
+                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }} maxFontSizeMultiplier={1.2}>
                   {insights.totalUrges}
                 </Text>
-                <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Urges</Text>
+                <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" maxFontSizeMultiplier={1.2}>Urges</Text>
               </DonutChart>
-              <View className="flex-1">
+              <View className={stacked ? 'self-stretch' : 'flex-1'}>
                 <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{categoryRows[0]?.label || 'Patterns'}</Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
                   Most common urge label.

@@ -89,33 +89,33 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
 
       <View className={`${compact ? 'p-2.5' : 'p-3'}`} pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <View className="mb-1.5 flex-row items-center justify-between gap-3">
-          <Text className="text-xs font-bold uppercase tracking-widest text-ember">Analytics preview</Text>
-          <Text className="text-xs font-bold text-ink-mute">Example</Text>
+          <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold uppercase tracking-widest text-ember">Analytics preview</Text>
+          <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold text-ink-mute">Example</Text>
         </View>
 
         <View className="rounded-xl border border-rule bg-paper px-2.5 py-1.5">
           <View className="mb-0.5 flex-row items-center gap-1.5">
             <RotateCcw size={11} color={SAGE} />
             <View className="min-w-0 flex-1">
-              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Weekly return rate</Text>
-              <Text className="text-xs leading-3 text-ink-mute" numberOfLines={1}>Returned reps / reps with urges</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold text-ink" numberOfLines={1}>Weekly return rate</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs leading-3 text-ink-mute" numberOfLines={1}>Returned reps / reps with urges</Text>
             </View>
           </View>
           <MiniReturnRateChart height={compact ? 42 : 64} />
           <View className="flex-row justify-between px-1">
-            <Text className="text-[10px] text-ink-faint">4 weeks ago</Text>
-            <Text className="text-[10px] text-ink-faint">This week</Text>
+            <Text maxFontSizeMultiplier={1.2} className="text-[10px] text-ink-faint">4 weeks ago</Text>
+            <Text maxFontSizeMultiplier={1.2} className="text-[10px] text-ink-faint">This week</Text>
           </View>
         </View>
 
         <View className="mt-1.5 flex-row gap-1.5">
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
-            <View className="mb-0.5 flex-row items-center justify-between">
+            <View className="mb-0.5 flex-row flex-wrap items-center justify-between">
               <View className="flex-row items-center gap-1.5">
                 <BarChart3 size={11} color={EMBER} />
-                <Text className="text-xs font-bold text-ink">When urges hit</Text>
+                <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold text-ink">When urges hit</Text>
               </View>
-              <Text className="text-xs font-semibold text-ember">10 AM · 6 urges</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs font-semibold text-ember">10 AM · 6 urges</Text>
             </View>
             <View className="flex-1 flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3" style={{ minHeight: 44 }}>
               {URGE_BARS.map((count, index) => {
@@ -136,19 +136,19 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
               })}
             </View>
             <View className="flex-row justify-between px-1">
-              <Text className="text-xs text-ink-mute">12 AM</Text>
-              <Text className="text-xs text-ink-mute">11 AM</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs text-ink-mute">12 AM</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs text-ink-mute">11 AM</Text>
             </View>
           </View>
 
           <View className="w-[34%] rounded-xl border border-rule bg-paper px-1.5 py-1.5">
-            <Text className="text-center text-xs font-bold text-ink" numberOfLines={1}>Top route</Text>
+            <Text maxFontSizeMultiplier={1.2} className="text-center text-xs font-bold text-ink" numberOfLines={1}>Top route</Text>
             <View className="mt-0.5 items-center">
               <DonutChart slices={URGE_DISTRIBUTION} size={compact ? 50 : 60} innerRadius={compact ? 17 : 19} outerRadius={compact ? 23 : 28}>
-                <Text className="text-xs font-bold" style={{ color: '#000000', fontVariant: ['tabular-nums'] }}>38%</Text>
+                <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold" style={{ color: '#000000', fontVariant: ['tabular-nums'] }}>38%</Text>
               </DonutChart>
             </View>
-            <Text className="-mt-0.5 text-center text-xs font-bold text-ink-faint" numberOfLines={1}>Phone</Text>
+            <Text maxFontSizeMultiplier={1.2} className="-mt-0.5 text-center text-xs font-bold text-ink-faint" numberOfLines={1}>Phone</Text>
           </View>
         </View>
 
@@ -156,16 +156,16 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
             <View className="flex-row items-center gap-1.5">
               <Trophy size={11} color={SAGE} />
-              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Longest clean rep</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold text-ink" numberOfLines={1}>Longest clean rep</Text>
             </View>
-            <Text className="mt-0.5 text-xs font-bold text-sage-deep" numberOfLines={1}>1 hr 32 min</Text>
+            <Text maxFontSizeMultiplier={1.2} className="mt-0.5 text-xs font-bold text-sage-deep" numberOfLines={1}>1 hr 32 min</Text>
           </View>
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
             <View className="flex-row items-center gap-1.5">
               <BookOpenText size={11} color={EMBER} />
-              <Text className="text-xs font-bold text-ink" numberOfLines={1}>History</Text>
+              <Text maxFontSizeMultiplier={1.2} className="text-xs font-bold text-ink" numberOfLines={1}>History</Text>
             </View>
-            <Text className="mt-0.5 text-xs font-bold text-ember" numberOfLines={1}>42 reps logged</Text>
+            <Text maxFontSizeMultiplier={1.2} className="mt-0.5 text-xs font-bold text-ember" numberOfLines={1}>42 reps logged</Text>
           </View>
         </View>
       </View>
