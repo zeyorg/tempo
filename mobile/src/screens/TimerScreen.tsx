@@ -1246,8 +1246,14 @@ export function TimerView({
 
   const insets = useSafeAreaInsets();
   // AX sizes: let the timer body scroll instead of overlapping. No-op at default text size.
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height: windowHeight } = useWindowDimensions();
   const largeText = fontScale > 1.5;
+  // Short screens (e.g. iPhone SE at 667pt) with enlarged text overflow the fixed clock block into the
+  // pinned controls. Shrink the ring/orb and trim spacing there so everything still fits without scrolling.
+  const compactClock = windowHeight < 700 && fontScale > 1.15;
+  const ringSize = compactClock ? 216 : 300;
+  const orbSize = compactClock ? 192 : 220;
+  const orbBoxSize = compactClock ? 232 : 264;
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
   // After returning from an urge, show whether the comeback has "banked" yet.
@@ -1391,7 +1397,7 @@ export function TimerView({
       <View
         accessibilityElementsHidden={finishEarlyVisible}
         importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
-        style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}
+        style={{ flex: 1, paddingHorizontal: 28, paddingTop: compactClock ? 56 : 80, paddingBottom: compactClock ? 12 : 28 }}
       >
         <ScrollIf enabled={largeText}>
         {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
@@ -1444,11 +1450,11 @@ export function TimerView({
               </Text>
 
               {/* Fixed-size container reserves space for the orb's 1.18 scale (220 -> ~260) */}
-              <View style={{ width: 264, height: 264, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: orbBoxSize, height: orbBoxSize, alignItems: 'center', justifyContent: 'center' }}>
                 <Animated.View
                   style={[
                     urgeBreathStyle,
-                    { width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
+                    { width: orbSize, height: orbSize, borderRadius: orbSize / 2, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
                   ]}
                 >
                   <Text
@@ -1468,13 +1474,13 @@ export function TimerView({
 
               <Animated.Text
                 maxFontSizeMultiplier={1.3}
-                style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoftStrong }]}
+                style={[breathLabelStyle, { marginTop: compactClock ? 8 : 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoftStrong }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoftStrong, minHeight: 72 }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: compactClock ? 6 : 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoftStrong, minHeight: compactClock ? 56 : 72 }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -1487,12 +1493,13 @@ export function TimerView({
             </Animated.View>
           ) : (
             <Animated.View key="running" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
-              <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
                   targetSeconds={target}
                   isRecovery={isRecovery}
                   haloPhase={haloPhase}
+                  size={ringSize}
                 />
                 {target > 0 ? (
                   <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} />
@@ -1511,11 +1518,11 @@ export function TimerView({
                   </Animated.View>
                 )}
               </View>
-              <View style={{ minHeight: 96, maxWidth: 340, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
-                <Text maxFontSizeMultiplier={1.3} className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              <View style={{ minHeight: compactClock ? 84 : 96, maxWidth: 340, alignItems: 'center', justifyContent: 'flex-start', marginTop: compactClock ? 0 : 12 }}>
+                <Text maxFontSizeMultiplier={1.3} className={`${compactClock ? 'mt-1' : 'mt-3'} text-center text-sm font-semibold text-ink-mute`} style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
-                <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={largeText ? 4 : 2} adjustsFontSizeToFit minimumFontScale={0.82}>
+                <Text className={`${compactClock ? 'mt-1' : 'mt-2'} text-center text-2xl font-medium ${compactClock ? 'leading-6' : 'leading-7'} text-ink`} numberOfLines={largeText ? 4 : 2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {shouldDisplayNearTargetReassurance && (
@@ -1531,7 +1538,7 @@ export function TimerView({
                   <Animated.View
                     entering={FadeIn.duration(reduceMotion ? motion.duration.instant : TIMER_SECTION_ENTER_MS)}
                     className={
-                      'mt-3 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
+                      `${compactClock ? 'mt-1' : 'mt-3'} flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ` +
                       (returnBank.banked ? 'border-sage/40 bg-sage/10' : 'border-clay/40 bg-clay/10')
                     }
                   >
@@ -1551,7 +1558,7 @@ export function TimerView({
                     </Text>
                   </Animated.View>
                 ) : !shouldDisplayNearTargetReassurance ? (
-                  <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={largeText ? undefined : 2}>
+                  <Text className={`${compactClock ? 'mt-1' : 'mt-2'} px-4 text-center text-sm ${compactClock ? 'leading-5' : 'leading-6'} text-ink-mute`} numberOfLines={largeText ? undefined : 2}>
                     {subline}
                   </Text>
                 ) : null}
@@ -1562,16 +1569,16 @@ export function TimerView({
         </View>
 
         {/* Controls zone — pinned to bottom */}
-        <View style={{ paddingTop: 24 }}>
+        <View style={{ paddingTop: compactClock ? 12 : 24 }}>
           {state === 'running' && (
             <View>
               {/* TEM-56/TEM-248: Timer management zone - goal adjustment stays secondary to Pause. */}
               {target > 0 && (
-                <Text maxFontSizeMultiplier={1.3} className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                <Text maxFontSizeMultiplier={1.3} className={`${compactClock ? 'mb-1' : 'mb-2'} text-center text-[11px] font-semibold uppercase tracking-wide text-ink-faint`}>
                   Adjust goal
                 </Text>
               )}
-              <View className="mb-3 flex-row items-center gap-3">
+              <View className={`${compactClock ? 'mb-2' : 'mb-3'} flex-row items-center gap-3`}>
                 {target > 0 && (
                   <MotionPressable
                     onPress={subtractMinute}
@@ -1870,13 +1877,14 @@ function TimerProgressRing({
   targetSeconds,
   isRecovery,
   haloPhase,
+  size = 300,
 }: {
   elapsed: number;
   targetSeconds: number;
   isRecovery: boolean;
   haloPhase: SharedValue<number>;
+  size?: number;
 }) {
-  const size = 300;
   const stroke = 9;
   const radius = (size - stroke) / 2;       // 145.5 — center-line of track ring
   const circumference = 2 * Math.PI * radius;
