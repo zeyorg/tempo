@@ -1,0 +1,16 @@
+name: iOS probe (temporary)
+on:
+  push:
+    branches:
+      - claude/TEM-344-ax3-large-text
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+          xcrun simctl list devicetypes | grep -i iphone || true
