@@ -1,5 +1,6 @@
 name: iOS screenshots (manual)
 on:
+  workflow_dispatch:
   push:
     branches:
       - claude/TEM-344-ax3-large-text
