@@ -1,15 +1,11 @@
 name: iOS screenshots (manual)
 on:
-  workflow_dispatch:
   push:
     branches:
       - claude/TEM-344-ax3-large-text
-permissions:
-  contents: read
 jobs:
   ios-screenshots:
     runs-on: macos-latest
-    timeout-minutes: 150
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - run: echo bisect-start
+      - run: echo bisect2
