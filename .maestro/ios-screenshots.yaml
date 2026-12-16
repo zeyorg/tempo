@@ -4,6 +4,9 @@ appId: com.tempo.focustrainer
 # Run at UICTContentSizeCategoryXXXL (largest standard text size, ~1.35x).
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Train it like one"
+    timeout: 60000
 - assertVisible: "Train it like one"
 - takeScreenshot: 01-welcome
 - tapOn: "Let's go"

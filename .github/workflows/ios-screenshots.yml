@@ -5,8 +5,14 @@ name: iOS screenshots (manual)
 # flow with Maestro, and uploads PNGs. Dispatch-only in the merged state;
 # never runs on push/PRs.
 
+# TEMPORARY (TEM-344): push trigger only so this run can start from the
+# feature branch (workflow_dispatch requires the file on main). Removed again
+# in the following commit; merged state stays dispatch-only.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - claude/TEM-344-ax3-large-text
 
 permissions:
   contents: read
@@ -87,7 +93,7 @@ jobs:
         run: |
           set -eo pipefail
           status=0
-          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Debug -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || status=$?
+          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Release -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || status=$?
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
           cp build.log "$GITHUB_WORKSPACE/artifacts/build.log" || true
           if [ "$status" -ne 0 ]; then grep -A3 -E "error:" build.log | head -60; tail -40 build.log; exit "$status"; fi
@@ -96,16 +102,6 @@ jobs:
           echo "Built app: $APP_PATH"
           test -n "$APP_PATH"
           echo "app=$APP_PATH" >> "$GITHUB_OUTPUT"
-
-      - name: Start Metro
-        working-directory: mobile
-        run: |
-          nohup npx expo start --port 8081 > metro.log 2>&1 &
-          for i in $(seq 1 45); do
-            grep -q "Waiting on" metro.log && break
-            sleep 2
-          done
-          cat metro.log
 
       - name: Screenshot each simulator at largest standard text size
         env:
@@ -134,7 +130,6 @@ jobs:
           run_device se "$SE_UDID"
           run_device regular "$REG_UDID"
           run_device max "$MAX_UDID"
-          cp mobile/metro.log artifacts/ 2>/dev/null || true
           find artifacts -type f | sort
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
