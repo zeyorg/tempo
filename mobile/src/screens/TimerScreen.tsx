@@ -1506,7 +1506,7 @@ export function TimerView({
                   size={ringSize}
                 />
                 {target > 0 ? (
-                  <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} />
+                  <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} ringSize={ringSize} />
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
@@ -1983,10 +1983,17 @@ function TimerProgressRing({
 function CountdownDisplay({
   remaining,
   pulseStyle,
+  ringSize = 300,
 }: {
   remaining: number;
   pulseStyle: AnimatedStyle<ViewStyle>;
+  ringSize?: number;
 }) {
+  // Digit size derives from the ring so the clock fits at every ring size:
+  // 80pt at the 300pt design ring, scaling down proportionally on compact /
+  // narrow devices instead of clipping past the ring.
+  const clockFontSize = Math.round((TYPE_STYLES.display80.fontSize * ringSize) / 300);
+  const clockTextWidth = Math.round((RING_TEXT_WIDTH * ringSize) / 300);
   const past = remaining < 0;
   // '+' folds into the same numberOfLines={1}/adjustsFontSizeToFit text run as
   // the digits, so an hour-plus overtime shrinks as one unit instead of the
@@ -2019,7 +2026,7 @@ function CountdownDisplay({
       {short ? (
         <Text
           maxFontSizeMultiplier={1.15}
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, textAlign: 'center' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, fontSize: clockFontSize, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, textAlign: 'center' }}
           numberOfLines={1}
         >
           {text}
@@ -2051,7 +2058,7 @@ function CountdownDisplay({
           // readonly tuple that fails the same assignability check. Not
           // worth fighting the type system for a nitpick CodeRabbit itself
           // rated low-value -- skipped, duplication kept as-is.
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: TYPE_STYLES.display80.fontSize, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: clockFontSize, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: clockTextWidth, textAlign: 'center' }}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.35}
