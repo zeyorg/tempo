@@ -5,8 +5,14 @@ name: iOS screenshots (manual)
 # flow with Maestro, and uploads PNGs. Dispatch-only in the merged state;
 # never runs on push/PRs.
 
+# TEMPORARY (TEM-344): push trigger only so this run can start from the
+# feature branch (workflow_dispatch requires the file on main). Removed again
+# in the following commit; merged state stays dispatch-only.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - claude/TEM-344-ax3-large-text
 
 permissions:
   contents: read
@@ -50,7 +56,10 @@ jobs:
       - name: Pick an iOS runtime and create simulators
         id: sims
         run: |
-          RUNTIME_ID=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; rs=[r for r in json.load(sys.stdin)['runtimes'] if r['name'].startswith('iOS') and r['isAvailable']]; print(rs[-1]['identifier'])")
+          SDK_VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          SDK_MAJOR=${SDK_VERSION%%.*}
+          echo "Simulator SDK: $SDK_VERSION"
+          RUNTIME_ID=$(xcrun simctl list runtimes -j | SDK_MAJOR="$SDK_MAJOR" python3 -c "import json,sys,os; rs=[r for r in json.load(sys.stdin)['runtimes'] if r['name'].startswith('iOS') and r['isAvailable']]; m=os.environ.get('SDK_MAJOR',''); pick=next((r for r in rs if r['name'].startswith('iOS '+m+'.')), rs[0]); print(pick['identifier'])")
           echo "Using runtime: $RUNTIME_ID"
           xcrun simctl list devicetypes | grep -i iPhone || true
           create_one() {
@@ -74,9 +83,11 @@ jobs:
         working-directory: mobile
         run: |
           set -eo pipefail
-          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | head -40; tail -40 build.log; exit 1; }
+          status=0
+          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Debug -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || status=$?
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
           cp build.log "$GITHUB_WORKSPACE/artifacts/build.log" || true
+          if [ "$status" -ne 0 ]; then grep -A3 -E "error:" build.log | head -60; tail -40 build.log; exit "$status"; fi
           FOUND=$(find build-dd/Build/Products -maxdepth 2 -name "Tempo.app" | head -1)
           APP_PATH="$PWD/$FOUND"
           echo "Built app: $APP_PATH"
