@@ -510,7 +510,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }} maxFontSizeMultiplier={1}
                   >
                     Start Reset
                   </Text>
@@ -579,7 +579,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }} maxFontSizeMultiplier={1}
                   >
                     {startLabel}
                   </Text>
@@ -1137,7 +1137,7 @@ function FirstRunBanner({
         >
           <Text
             className="text-center text-paper"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }} maxFontSizeMultiplier={1}
           >
             Start your first rep
           </Text>
