@@ -5,8 +5,14 @@ name: iOS screenshots (manual)
 # flow with Maestro, and uploads PNGs. Dispatch-only in the merged state;
 # never runs on push/PRs.
 
+# TEMPORARY (TEM-344): push trigger only so this run can start from the
+# feature branch (workflow_dispatch requires the file on main). Removed again
+# in the following commit; merged state stays dispatch-only.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - claude/TEM-344-ax3-large-text
 
 permissions:
   contents: read
@@ -74,7 +80,9 @@ jobs:
         working-directory: mobile
         run: |
           set -eo pipefail
-          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Debug -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -30
+          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath build-dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | head -40; tail -40 build.log; exit 1; }
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp build.log "$GITHUB_WORKSPACE/artifacts/build.log" || true
           FOUND=$(find build-dd/Build/Products -maxdepth 2 -name "Tempo.app" | head -1)
           APP_PATH="$PWD/$FOUND"
           echo "Built app: $APP_PATH"
