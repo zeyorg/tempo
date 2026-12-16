@@ -5,8 +5,14 @@ name: iOS screenshots (manual)
 # flow with Maestro, and uploads PNGs. Dispatch-only in the merged state;
 # never runs on push/PRs.
 
+# TEMPORARY (TEM-344): push trigger only so this run can start from the
+# feature branch (workflow_dispatch requires the file on main). Removed again
+# in the following commit; merged state stays dispatch-only.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - claude/TEM-344-ax3-large-text
 
 permissions:
   contents: read
@@ -116,7 +122,8 @@ jobs:
             xcrun simctl install "$udid" "$APP_PATH"
             mkdir -p "artifacts/$name"
             maestro test .maestro/ios-screenshots.yaml || echo "Maestro flow failed for $name (screenshots captured so far are kept)"
-            find ~/.maestro/tests -name "*.png" -mmin -60 -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
+            latest_dir=$(ls -td ~/.maestro/tests/*/ 2>/dev/null | head -1)
+            [ -n "$latest_dir" ] && find "$latest_dir" -name "*.png" -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
             ls -la "artifacts/$name" || true
             xcrun simctl terminate "$udid" com.tempo.focustrainer || true
             xcrun simctl shutdown "$udid" || true

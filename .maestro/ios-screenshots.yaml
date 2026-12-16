@@ -24,7 +24,15 @@ appId: com.tempo.focustrainer
 - takeScreenshot: 04-routes
 - tapOn: ".*Fatigue.*"
 - tapOn: ".*Continue.*"
-- assertVisible: ".*first rep together.*"
+- runFlow:
+    when:
+      visible: ".*What pulls you out.*"
+      notVisible: ".*first rep together.*"
+    commands:
+      - tapOn: ".*Continue.*"
+- extendedWaitUntil:
+    visible: ".*first rep together.*"
+    timeout: 30000
 - takeScreenshot: 05-warmup
 - tapOn: ".*Start my first rep.*"
 - extendedWaitUntil:
@@ -87,9 +95,15 @@ appId: com.tempo.focustrainer
 - takeScreenshot: 13-urgesurf
 - tapOn: ".*I'm good. Back to work.*"
 - tapOn: ".*I'm done early.*"
+- runFlow:
+    when:
+      visible: ".*I'm done early.*"
+      notVisible: ".*Finish rep.*"
+    commands:
+      - tapOn: ".*I'm done early.*"
 - extendedWaitUntil:
     visible: ".*Finish rep.*"
-    timeout: 15000
+    timeout: 20000
 - takeScreenshot: 14-finish-confirm
 - tapOn: ".*Finish rep.*"
 - extendedWaitUntil:
