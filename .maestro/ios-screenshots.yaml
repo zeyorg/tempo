@@ -54,6 +54,12 @@ appId: com.tempo.focustrainer
     timeout: 20000
 - takeScreenshot: 08-archetype
 - tapOn: ".*Continue.*"
+- runFlow:
+    when:
+      visible: ".*focus archetype.*"
+      notVisible: ".*PREMIUM.*"
+    commands:
+      - tapOn: ".*Continue.*"
 - extendedWaitUntil:
     visible: ".*PREMIUM.*"
     timeout: 20000
@@ -72,7 +78,7 @@ appId: com.tempo.focustrainer
     element: ".*Start your first rep.*"
     direction: DOWN
     timeout: 30000
-    visibilityPercentage: 50
+    centerElement: true
 - tapOn: ".*Start your first rep.*"
 - extendedWaitUntil:
     visible: ".*Pre-rep ritual.*"
@@ -112,13 +118,17 @@ appId: com.tempo.focustrainer
     visible: ".*HOW DO YOU FEEL.*"
     timeout: 15000
 - takeScreenshot: 15-saverep
-- tapOn: ".*Save Rep.*"
+- tapOn:
+    text: ".*Save Rep.*"
+    index: 1
 - runFlow:
     when:
       visible: ".*Save Rep.*"
       notVisible: ".*comeback is the rep.*"
     commands:
-      - tapOn: ".*Save Rep.*"
+      - tapOn:
+          text: ".*Save Rep.*"
+          index: 1
 - extendedWaitUntil:
     visible: ".*comeback is the rep.*"
     timeout: 20000
