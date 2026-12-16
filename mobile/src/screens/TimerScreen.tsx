@@ -37,6 +37,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
+import { getLayoutScale, scaled } from '../shared/lib/layoutScale';
 import { liveElapsedSeconds, urgeSecondsLeft, URGE_SURF_SECONDS } from './timerClock';
 import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -1246,14 +1247,17 @@ export function TimerView({
 
   const insets = useSafeAreaInsets();
   // AX sizes: let the timer body scroll instead of overlapping. No-op at default text size.
-  const { fontScale, height: windowHeight } = useWindowDimensions();
+  const { fontScale, height: windowHeight, width: viewportWidth } = useWindowDimensions();
   const largeText = fontScale > 1.5;
   // Short screens (e.g. iPhone SE at 667pt) with enlarged text overflow the fixed clock block into the
   // pinned controls. Shrink the ring/orb and trim spacing there so everything still fits without scrolling.
   const compactClock = windowHeight < 700 && fontScale > 1.15;
-  const ringSize = compactClock ? 216 : 300;
-  const orbSize = compactClock ? 192 : 220;
-  const orbBoxSize = compactClock ? 232 : 264;
+  // Scale hero clock metrics with device width (design width = Max 430pt) so
+  // narrower phones keep the same proportions instead of filling the screen.
+  const layoutScale = getLayoutScale(viewportWidth);
+  const ringSize = compactClock ? scaled(216, layoutScale) : scaled(300, layoutScale);
+  const orbSize = compactClock ? scaled(192, layoutScale) : scaled(220, layoutScale);
+  const orbBoxSize = compactClock ? scaled(232, layoutScale) : scaled(264, layoutScale);
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
   // After returning from an urge, show whether the comeback has "banked" yet.

@@ -23,6 +23,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
+import { getLayoutScale, scaled } from '../shared/lib/layoutScale';
 import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, SCHEDULED_REP_INTENSITY_STOPS, type ScheduledRepIntensity, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -290,8 +291,10 @@ export function Dashboard({
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [levelPaywallOpen, setLevelPaywallOpen] = useState(false);
   const reduceMotion = useReducedMotionPreference();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width: viewportWidth } = useWindowDimensions();
   const stacked = fontScale > 1.5;
+  const layoutScale = getLayoutScale(viewportWidth);
+  const ringSize = scaled(DASHBOARD_RING_SIZE, layoutScale);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 30_000);
@@ -340,13 +343,13 @@ export function Dashboard({
             <View className="flex-row items-center">
               <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
                 <Pressable onPress={onLogoTap} disabled={!onOpenDevTools} accessible={false}>
-                  <TempoLogo size={36} />
+                  <TempoLogo size={scaled(36, layoutScale)} />
                 </Pressable>
               </View>
               <Text
                 className="text-ink"
                 maxFontSizeMultiplier={1.3}
-                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, paddingBottom: 2 }}
+                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, fontSize: scaled(TYPE_STYLES.body24Loose.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24Loose.lineHeight, layoutScale), paddingBottom: 2 }}
               >
                 Tempo
               </Text>
@@ -379,9 +382,9 @@ export function Dashboard({
               <View
                 style={[
                   {
-                    width: DASHBOARD_RING_SIZE,
-                    height: DASHBOARD_RING_SIZE,
-                    borderRadius: DASHBOARD_RING_SIZE / 2,
+                    width: ringSize,
+                    height: ringSize,
+                    borderRadius: ringSize / 2,
                     backgroundColor: '#f8f2e6',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -398,7 +401,7 @@ export function Dashboard({
                   nextLevelLocked={isLevelLocked(stamina.level + 1, premium)}
                   reachTarget={stamina.reachTarget}
                   loggedToday={today.focusCount > 0}
-                  size={DASHBOARD_RING_SIZE}
+                  size={ringSize}
                 />
               </View>
             </MotionPressable>
@@ -507,7 +510,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontSize: scaled(TYPE_STYLES.body24.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24.lineHeight, layoutScale), letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     Start Reset
                   </Text>
@@ -554,7 +557,7 @@ export function Dashboard({
                     )}
                   </View>
                   <View className="items-end" style={stacked ? { alignItems: 'flex-start' } : undefined}>
-                    <Text className="text-ink" maxFontSizeMultiplier={1.2} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" maxFontSizeMultiplier={1.2} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontSize: scaled(TYPE_STYLES.display40Tight.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.display40Tight.lineHeight, layoutScale), fontVariant: ['tabular-nums'] }}>
                       {formatDurationLabel(dueRep ? dueRep.durationMinutes : recommended.durationMinutes)}
                     </Text>
                     <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint" maxFontSizeMultiplier={1.3}>
@@ -572,11 +575,11 @@ export function Dashboard({
                   accessibilityLabel={startLabel}
                   disabled={startBlocked}
                   sinkDepth={5}
-                  style={[dashboardStyles.repAction, { backgroundColor: '#a33028' }]}
+                  style={[dashboardStyles.repAction, { backgroundColor: '#a33028' }, { minHeight: scaled(68, layoutScale), paddingVertical: scaled(8, layoutScale) }]}
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontSize: scaled(TYPE_STYLES.body24.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24.lineHeight, layoutScale), letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     {startLabel}
                   </Text>
@@ -1054,8 +1057,9 @@ function FirstRunBanner({
   const routeLine = escapeRoute && escapeRoute !== 'None'
     ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
     : 'Your focus muscle grows here.';
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width: viewportWidth } = useWindowDimensions();
   const stacked = fontScale > 1.5;
+  const layoutScale = getLayoutScale(viewportWidth);
 
   return (
     <View>
@@ -1070,7 +1074,7 @@ function FirstRunBanner({
             <Text
               className="text-ink"
               maxFontSizeMultiplier={1.2}
-              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontSize: scaled(TYPE_STYLES.display40Tight.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.display40Tight.lineHeight, layoutScale), fontVariant: ['tabular-nums'] }}
             >
               {formatDurationLabel(duration)}
             </Text>
@@ -1128,12 +1132,12 @@ function FirstRunBanner({
           accessibilityRole="button"
           accessibilityLabel="Start your first rep"
           disabled={startBlocked}
-          style={[dashboardStyles.repAction, { backgroundColor: '#a33028' }]}
+          style={[dashboardStyles.repAction, { backgroundColor: '#a33028' }, { minHeight: scaled(68, layoutScale), paddingVertical: scaled(8, layoutScale) }]}
           sinkDepth={5}
         >
           <Text
             className="text-center text-paper"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontSize: scaled(TYPE_STYLES.body24.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24.lineHeight, layoutScale), letterSpacing: 0.2, paddingBottom: 2 }}
           >
             Start your first rep
           </Text>
