@@ -22,10 +22,10 @@ appId: com.tempo.focustrainer
 - assertVisible: ".*pulls you out.*"
 - takeScreenshot: 04-routes
 - tapOn: "Fatigue"
-- tapOn: "Continue"
+- tapOn: ".*Continue.*"
 - assertVisible: ".*first rep together.*"
 - takeScreenshot: 05-warmup
-- tapOn: "Start my first rep"
+- tapOn: ".*Start my first rep.*"
 - extendedWaitUntil:
     visible: ".*I want to escape.*"
     timeout: 30000
@@ -39,12 +39,12 @@ appId: com.tempo.focustrainer
 - extendedWaitUntil:
     visible: ".*Continue.*"
     timeout: 20000
-- tapOn: "Continue"
+- tapOn: ".*Continue.*"
 - extendedWaitUntil:
     visible: ".*archetype.*"
     timeout: 20000
 - takeScreenshot: 08-archetype
-- tapOn: "Continue"
+- tapOn: ".*Continue.*"
 - extendedWaitUntil:
     visible: ".*PREMIUM.*"
     timeout: 20000
@@ -62,7 +62,7 @@ appId: com.tempo.focustrainer
 - swipe:
     direction: UP
     percent: 50
-- tapOn: "Start your first rep"
+- tapOn: ".*Start your first rep.*"
 - extendedWaitUntil:
     visible: ".*Pre-rep ritual.*"
     timeout: 15000
