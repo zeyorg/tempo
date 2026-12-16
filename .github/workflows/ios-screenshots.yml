@@ -5,8 +5,14 @@ name: iOS screenshots (manual)
 # flow with Maestro, and uploads PNGs. Dispatch-only in the merged state;
 # never runs on push/PRs.
 
+# TEMPORARY (TEM-344): push trigger only so this run can start from the
+# feature branch (workflow_dispatch requires the file on main). Removed again
+# in the following commit; merged state stays dispatch-only.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - claude/TEM-344-ax3-large-text
 
 permissions:
   contents: read
@@ -17,6 +23,15 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Select Xcode 26.x (Swift 6.2 for expo-modules-jsi)
+        run: |
+          ls -d /Applications/Xcode_26*.app || true
+          XCODE_APP=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' -type d | sort -V | tail -1)
+          echo "Selecting $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          swift --version
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -53,7 +68,7 @@ jobs:
           SDK_VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
           SDK_MAJOR=${SDK_VERSION%%.*}
           echo "Simulator SDK: $SDK_VERSION"
-          RUNTIME_ID=$(xcrun simctl list runtimes -j | SDK_MAJOR="$SDK_MAJOR" python3 -c "import json,sys,os; rs=[r for r in json.load(sys.stdin)['runtimes'] if r['name'].startswith('iOS') and r['isAvailable']]; m=os.environ.get('SDK_MAJOR',''); pick=next((r for r in rs if r['name'].startswith('iOS '+m+'.')), rs[0]); print(pick['identifier'])")
+          RUNTIME_ID=$(xcrun simctl list runtimes -j | SDK_MAJOR="$SDK_MAJOR" python3 -c "import json,sys,os; rs=[r for r in json.load(sys.stdin)['runtimes'] if r['name'].startswith('iOS') and r['isAvailable']]; m=os.environ.get('SDK_MAJOR',''); c=[r for r in rs if r['name'].startswith('iOS '+m+'.')] or rs; v=lambda r: [int(p) for p in r['name'].split()[1].split('.') if p.isdigit()]; print(max(c, key=v)['identifier'])")
           echo "Using runtime: $RUNTIME_ID"
           xcrun simctl list devicetypes | grep -i iPhone || true
           create_one() {
