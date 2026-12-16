@@ -68,9 +68,7 @@ appId: com.tempo.focustrainer
     visible: ".*Start here.*"
     timeout: 20000
 - takeScreenshot: 10-home-fresh
-- swipe:
-    direction: UP
-    percent: 50
+- scrollUntilVisible: ".*Start your first rep.*"
 - tapOn: ".*Start your first rep.*"
 - extendedWaitUntil:
     visible: ".*Pre-rep ritual.*"
@@ -111,6 +109,12 @@ appId: com.tempo.focustrainer
     timeout: 15000
 - takeScreenshot: 15-saverep
 - tapOn: ".*Save Rep.*"
+- runFlow:
+    when:
+      visible: ".*Save Rep.*"
+      notVisible: ".*comeback is the rep.*"
+    commands:
+      - tapOn: ".*Save Rep.*"
 - extendedWaitUntil:
     visible: ".*comeback is the rep.*"
     timeout: 20000
