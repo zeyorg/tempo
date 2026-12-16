@@ -2,8 +2,9 @@ appId: com.tempo.focustrainer
 ---
 # Walks onboarding -> fresh Home -> ritual -> timer -> urge surf -> Save Rep -> tabs.
 # Run at UICTContentSizeCategoryXXXL (largest standard text size, ~1.35x).
-# Maestro text selectors are whole-string regexes, so visibility waits/asserts
-# use .*text.* partial-match patterns; tapOn targets keep exact button labels.
+# Maestro text selectors are whole-string regexes, and several Tempo button
+# labels carry suffixes (arrows, combined accessibility text), so every
+# text selector here uses the .*text.* partial-match form.
 - launchApp:
     clearState: true
 - extendedWaitUntil:
@@ -11,17 +12,17 @@ appId: com.tempo.focustrainer
     timeout: 60000
 - assertVisible: ".*Train it like one.*"
 - takeScreenshot: 01-welcome
-- tapOn: "Let's go"
+- tapOn: ".*Let's go.*"
 - assertVisible: ".*training focus.*"
 - takeScreenshot: 02-goal
-- tapOn: "Studying"
-- tapOn: "Next"
+- tapOn: ".*Studying.*"
+- tapOn: ".*Next.*"
 - assertVisible: ".*schedule.*"
 - takeScreenshot: 03-rhythm
-- tapOn: "Next"
+- tapOn: ".*Next.*"
 - assertVisible: ".*pulls you out.*"
 - takeScreenshot: 04-routes
-- tapOn: "Fatigue"
+- tapOn: ".*Fatigue.*"
 - tapOn: ".*Continue.*"
 - assertVisible: ".*first rep together.*"
 - takeScreenshot: 05-warmup
@@ -30,12 +31,12 @@ appId: com.tempo.focustrainer
     visible: ".*I want to escape.*"
     timeout: 30000
 - takeScreenshot: 06-warmup-timer
-- tapOn: "I want to escape"
+- tapOn: ".*I want to escape.*"
 - extendedWaitUntil:
     visible: ".*I'm back.*"
     timeout: 20000
 - takeScreenshot: 07-warmup-urge
-- tapOn: "I'm back"
+- tapOn: ".*I'm back.*"
 - extendedWaitUntil:
     visible: ".*Continue.*"
     timeout: 20000
@@ -54,7 +55,7 @@ appId: com.tempo.focustrainer
 - extendedWaitUntil:
     visible: ".*Continue with free access.*"
     timeout: 15000
-- tapOn: "Continue with free access"
+- tapOn: ".*Continue with free access.*"
 - extendedWaitUntil:
     visible: ".*Start here.*"
     timeout: 20000
@@ -67,35 +68,35 @@ appId: com.tempo.focustrainer
     visible: ".*Pre-rep ritual.*"
     timeout: 15000
 - takeScreenshot: 11-prerep
-- tapOn: "Do Not Disturb on"
-- tapOn: "Close distracting apps"
-- tapOn: "Desk cleared"
-- tapOn: "Take 3 deep breaths"
+- tapOn: ".*Do Not Disturb on.*"
+- tapOn: ".*Close distracting apps.*"
+- tapOn: ".*Desk cleared.*"
+- tapOn: ".*Take 3 deep breaths.*"
 - swipe:
     direction: UP
     percent: 50
-- tapOn: "Start Rep"
+- tapOn: ".*Start Rep.*"
 - extendedWaitUntil:
     visible: ".*I want to escape.*"
     timeout: 15000
 - takeScreenshot: 12-timer
-- tapOn: "I want to escape"
+- tapOn: ".*I want to escape.*"
 - extendedWaitUntil:
     visible: ".*I'm good. Back to work.*"
     timeout: 15000
 - takeScreenshot: 13-urgesurf
-- tapOn: "I'm good. Back to work."
-- tapOn: "I'm done early"
+- tapOn: ".*I'm good. Back to work.*"
+- tapOn: ".*I'm done early.*"
 - extendedWaitUntil:
     visible: ".*Finish rep.*"
     timeout: 15000
 - takeScreenshot: 14-finish-confirm
-- tapOn: "Finish rep"
+- tapOn: ".*Finish rep.*"
 - extendedWaitUntil:
     visible: ".*HOW DO YOU FEEL.*"
     timeout: 15000
 - takeScreenshot: 15-saverep
-- tapOn: "Save Rep"
+- tapOn: ".*Save Rep.*"
 - extendedWaitUntil:
     visible: ".*comeback is the rep.*"
     timeout: 20000
@@ -111,12 +112,12 @@ appId: com.tempo.focustrainer
     visible: ".*Your reps.*"
     timeout: 15000
 - takeScreenshot: 17-reps
-- tapOn: "Plan rep"
+- tapOn: ".*Plan rep.*"
 - extendedWaitUntil:
     visible: ".*What will you work on.*"
     timeout: 15000
 - takeScreenshot: 18-planrep
-- tapOn: "Cancel plan"
+- tapOn: ".*Cancel plan.*"
 - tapOn:
     point: "62%, 96%"
 - extendedWaitUntil:
@@ -129,7 +130,7 @@ appId: com.tempo.focustrainer
     visible: ".*TRAINING PROFILE.*"
     timeout: 15000
 - takeScreenshot: 20-you
-- tapOn: "Open settings"
+- tapOn: ".*Open settings.*"
 - extendedWaitUntil:
     visible: ".*How you train.*"
     timeout: 15000
