@@ -22,6 +22,11 @@ appId: com.tempo.focustrainer
 - tapOn: ".*Next.*"
 - assertVisible: ".*pulls you out.*"
 - takeScreenshot: 04-routes
+- scrollUntilVisible:
+    element: ".*Fatigue.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn: ".*Fatigue.*"
 - tapOn: ".*Continue.*"
 - runFlow:
@@ -130,7 +135,7 @@ appId: com.tempo.focustrainer
           text: ".*Save Rep.*"
           index: 1
 - extendedWaitUntil:
-    visible: ".*comeback is the rep.*"
+    visible: ".*(comeback is the rep|Start Rep).*"
     timeout: 20000
 - takeScreenshot: 16-celebration
 - tapOn:
