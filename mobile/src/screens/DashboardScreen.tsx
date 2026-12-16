@@ -349,7 +349,7 @@ export function Dashboard({
               <Text
                 className="text-ink"
                 maxFontSizeMultiplier={1.3}
-                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, fontSize: scaled(TYPE_STYLES.body24Loose.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24Loose.lineHeight, layoutScale), paddingBottom: 2 }}
+                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, paddingBottom: 2 }}
               >
                 Tempo
               </Text>
@@ -510,7 +510,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontSize: scaled(TYPE_STYLES.body24.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24.lineHeight, layoutScale), letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     Start Reset
                   </Text>
@@ -557,7 +557,7 @@ export function Dashboard({
                     )}
                   </View>
                   <View className="items-end" style={stacked ? { alignItems: 'flex-start' } : undefined}>
-                    <Text className="text-ink" maxFontSizeMultiplier={1.2} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontSize: scaled(TYPE_STYLES.display40Tight.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.display40Tight.lineHeight, layoutScale), fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" maxFontSizeMultiplier={1.2} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
                       {formatDurationLabel(dueRep ? dueRep.durationMinutes : recommended.durationMinutes)}
                     </Text>
                     <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint" maxFontSizeMultiplier={1.3}>
@@ -579,7 +579,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontSize: scaled(TYPE_STYLES.body24.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24.lineHeight, layoutScale), letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     {startLabel}
                   </Text>
@@ -1074,7 +1074,7 @@ function FirstRunBanner({
             <Text
               className="text-ink"
               maxFontSizeMultiplier={1.2}
-              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontSize: scaled(TYPE_STYLES.display40Tight.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.display40Tight.lineHeight, layoutScale), fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}
             >
               {formatDurationLabel(duration)}
             </Text>
@@ -1137,7 +1137,7 @@ function FirstRunBanner({
         >
           <Text
             className="text-center text-paper"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontSize: scaled(TYPE_STYLES.body24.fontSize, layoutScale), lineHeight: scaled(TYPE_STYLES.body24.lineHeight, layoutScale), letterSpacing: 0.2, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
           >
             Start your first rep
           </Text>
