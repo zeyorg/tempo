@@ -31,6 +31,16 @@ test('seeded startup apply is inert outside the screenshot seed flag', () => {
   assert.ok(source.includes('buildDevAnalyticsState({ ...hydratedState, onboardingComplete: true })'));
 });
 
+test('screenshot workflow bakes the seed flag via .env.local, never a committed env file', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/ios-screenshots.yml'), 'utf8');
+  assert.ok(workflow.includes("printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\\n' > .env.local"));
+  assert.ok(workflow.includes('rm -f .env.local'));
+  // .env.local must stay gitignored so the flag can never leak into a
+  // shipped build through a committed file.
+  const gitignore = fs.readFileSync(path.join(__dirname, '../../.gitignore'), 'utf8');
+  assert.ok(gitignore.includes('.env*'));
+});
+
 test('flag definition requires __DEV__ or the explicit screenshot build var', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/shared/lib/devTools.ts'), 'utf8');
   const flagBlock = source.slice(source.indexOf('export const SCREENSHOT_SEED_ENABLED'));

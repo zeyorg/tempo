@@ -108,11 +108,16 @@ jobs:
         run: |
           set -eo pipefail
           # Fresh derived data so Metro cannot reuse the standard build's
-          # unflagged bundle; export so the bundle phase inherits the flag.
+          # unflagged bundle. The flag must reach Metro's env inlining inside
+          # the Xcode bundle phase, which does not inherit the shell export,
+          # so write it to .env.local (gitignored; Metro loads it with top
+          # priority at bundle time) and keep the export as well.
           export EXPO_PUBLIC_SCREENSHOT_SEED=1
+          printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\n' > .env.local
           rm -rf build-dd-premium
           status=0
           xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Release -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd-premium CODE_SIGNING_ALLOWED=NO build > build-premium.log 2>&1 || status=$?
+          rm -f .env.local
           cp build-premium.log "$GITHUB_WORKSPACE/artifacts/build-premium.log" || true
           if [ "$status" -ne 0 ]; then grep -A3 -E "error:" build-premium.log | head -60; tail -40 build-premium.log; exit "$status"; fi
           FOUND=$(find build-dd-premium/Build/Products -maxdepth 2 -name "Tempo.app" | head -1)
