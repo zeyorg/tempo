@@ -97,9 +97,30 @@ jobs:
           test -n "$APP_PATH"
           echo "app=$APP_PATH" >> "$GITHUB_OUTPUT"
 
+      - name: Build premium-seeded app for simulator
+        id: build-premium
+        working-directory: mobile
+        env:
+          # Bakes the CI screenshot seed flag into the JS bundle so the
+          # premium pass can unlock seeded analytics in Release (see
+          # shared/lib/devTools.ts). Only set in this workflow's build step.
+          EXPO_PUBLIC_SCREENSHOT_SEED: "1"
+        run: |
+          set -eo pipefail
+          status=0
+          xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Release -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd-premium CODE_SIGNING_ALLOWED=NO build > build-premium.log 2>&1 || status=$?
+          cp build-premium.log "$GITHUB_WORKSPACE/artifacts/build-premium.log" || true
+          if [ "$status" -ne 0 ]; then grep -A3 -E "error:" build-premium.log | head -60; tail -40 build-premium.log; exit "$status"; fi
+          FOUND=$(find build-dd-premium/Build/Products -maxdepth 2 -name "Tempo.app" | head -1)
+          APP_PATH_PREMIUM="$PWD/$FOUND"
+          echo "Built premium app: $APP_PATH_PREMIUM"
+          test -n "$APP_PATH_PREMIUM"
+          echo "app=$APP_PATH_PREMIUM" >> "$GITHUB_OUTPUT"
+
       - name: Screenshot each simulator at largest standard text size
         env:
           APP_PATH: ${{ steps.build.outputs.app }}
+          APP_PATH_PREMIUM: ${{ steps.build-premium.outputs.app }}
           SE_UDID: ${{ steps.sims.outputs.se }}
           REG_UDID: ${{ steps.sims.outputs.regular }}
           MAX_UDID: ${{ steps.sims.outputs.max }}
@@ -116,6 +137,12 @@ jobs:
             xcrun simctl install "$udid" "$APP_PATH"
             mkdir -p "artifacts/$name"
             maestro test .maestro/ios-screenshots.yaml || echo "Maestro flow failed for $name (screenshots captured so far are kept)"
+            latest_dir=$(ls -td ~/.maestro/tests/*/ 2>/dev/null | head -1)
+            [ -n "$latest_dir" ] && find "$latest_dir" -name "*.png" -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
+            # Premium pass: seeded build unlocks analytics via the dev menu.
+            xcrun simctl uninstall "$udid" com.tempo.focustrainer || true
+            xcrun simctl install "$udid" "$APP_PATH_PREMIUM"
+            maestro test .maestro/ios-premium-screenshots.yaml || echo "Premium Maestro flow failed for $name (screenshots captured so far are kept)"
             latest_dir=$(ls -td ~/.maestro/tests/*/ 2>/dev/null | head -1)
             [ -n "$latest_dir" ] && find "$latest_dir" -name "*.png" -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
             ls -la "artifacts/$name" || true

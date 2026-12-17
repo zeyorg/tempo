@@ -1,0 +1,116 @@
+appId: com.tempo.focustrainer
+---
+# Premium pass: requires a build with EXPO_PUBLIC_SCREENSHOT_SEED=1 baked in
+# (see shared/lib/devTools.ts). 5 logo taps open the dev menu; "Seed analytics
+# data + premium" unlocks premium and seeds a level-6, 90-day mixed history,
+# so premium analytics sections render with realistic/big numbers at 1.35x.
+# Maestro text selectors are whole-string regexes; use .*text.* partials.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*Train it like one.*"
+    timeout: 60000
+- tapOn: ".*Let's go.*"
+- tapOn: ".*Studying.*"
+- tapOn: ".*Next.*"
+- tapOn: ".*Next.*"
+- scrollUntilVisible:
+    element: ".*Fatigue.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: ".*Fatigue.*"
+- tapOn: ".*Continue.*"
+- runFlow:
+    when:
+      visible: ".*What pulls you out.*"
+      notVisible: ".*first rep together.*"
+    commands:
+      - tapOn: ".*Continue.*"
+- extendedWaitUntil:
+    visible: ".*first rep together.*"
+    timeout: 30000
+- tapOn: ".*Start my first rep.*"
+- extendedWaitUntil:
+    visible: ".*I want to escape.*"
+    timeout: 30000
+- tapOn: ".*I want to escape.*"
+- extendedWaitUntil:
+    visible: ".*I'm back.*"
+    timeout: 20000
+- tapOn: ".*I'm back.*"
+- extendedWaitUntil:
+    visible: ".*Continue.*"
+    timeout: 20000
+- tapOn: ".*Continue.*"
+- extendedWaitUntil:
+    visible: ".*archetype.*"
+    timeout: 20000
+- tapOn: ".*Continue.*"
+- runFlow:
+    when:
+      visible: ".*focus archetype.*"
+      notVisible: ".*PREMIUM.*"
+    commands:
+      - tapOn: ".*Continue.*"
+- extendedWaitUntil:
+    visible: ".*PREMIUM.*"
+    timeout: 20000
+- tapOn:
+    point: "93%, 10%"
+- extendedWaitUntil:
+    visible: ".*Continue with free access.*"
+    timeout: 15000
+- tapOn: ".*Continue with free access.*"
+- extendedWaitUntil:
+    visible: ".*Start here.*"
+    timeout: 20000
+# 5 taps on the Tempo logo open the dev menu (DashboardScreen onLogoTap).
+- tapOn:
+    point: "11%, 13%"
+- tapOn:
+    point: "11%, 13%"
+- tapOn:
+    point: "11%, 13%"
+- tapOn:
+    point: "11%, 13%"
+- tapOn:
+    point: "11%, 13%"
+- extendedWaitUntil:
+    visible: ".*Seed analytics data.*"
+    timeout: 15000
+- tapOn: ".*Seed analytics data.*"
+- extendedWaitUntil:
+    visible: ".*Start Rep.*"
+    timeout: 20000
+- takeScreenshot: 30-home-premium
+# You tab: profile header, stamina card, return loop, then premium sections.
+- tapOn:
+    point: "87%, 96%"
+- extendedWaitUntil:
+    visible: ".*TRAINING PROFILE.*"
+    timeout: 15000
+- takeScreenshot: 31-you-premium-top
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 32-you-premium-mid
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 33-you-premium-lower
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 34-you-premium-bottom
+# Reps history with seeded rows (mixed outcomes, big totals).
+- tapOn:
+    point: "37%, 96%"
+- extendedWaitUntil:
+    visible: ".*Your reps.*"
+    timeout: 15000
+- takeScreenshot: 35-reps-seeded
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 36-reps-seeded-lower

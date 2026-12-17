@@ -1,5 +1,16 @@
 // Rep-history builders. Used by the test suite as fixtures and by the
 // __DEV__-only seed menu (5 taps on the Home logo). Never reachable in release.
+//
+// SCREENSHOT_SEED_ENABLED additionally unlocks the seed/premium path when
+// EXPO_PUBLIC_SCREENSHOT_SEED=1 is set at bundle time. The iOS screenshot
+// workflow builds Release (embedded bundle), where __DEV__ is false, so this
+// is the only way its premium pass can capture seeded analytics screens. The
+// variable is only ever set by that workflow's build step; shipped builds
+// never set it, so the path stays inert for users.
+export const SCREENSHOT_SEED_ENABLED =
+  typeof __DEV__ !== 'undefined' && __DEV__
+    ? true
+    : process.env.EXPO_PUBLIC_SCREENSHOT_SEED === '1';
 import { createId } from '../../id';
 import { PauseBlock, SessionData, SessionMode, SessionRating, UserState } from '../types';
 import { STAMINA_LEVELS } from './stamina';
