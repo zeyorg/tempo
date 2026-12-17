@@ -123,7 +123,9 @@ export function StaminaRing(props: StaminaRingProps) {
       </Svg>
 
       {/* Center content (absolutely positioned over the SVG) */}
-      <View pointerEvents="none" style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}>
+      {/* Top padding keeps the level label clear of the inner ring arc on
+          smaller rings, where the centered stack is relatively taller. */}
+      <View pointerEvents="none" style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center', paddingTop: Math.round(size * 0.04) }}>
         <Text
           className="text-xs font-bold uppercase tracking-widest text-ink-faint"
           maxFontSizeMultiplier={1.3}
