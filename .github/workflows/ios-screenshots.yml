@@ -107,17 +107,27 @@ jobs:
           EXPO_PUBLIC_SCREENSHOT_SEED: "1"
         run: |
           set -eo pipefail
-          # Fresh derived data so Metro cannot reuse the standard build's
-          # unflagged bundle. The flag must reach Metro's env inlining inside
-          # the Xcode bundle phase, which does not inherit the shell export,
-          # so write it to .env.local (gitignored; Metro loads it with top
-          # priority at bundle time) and keep the export as well.
+          # Fresh derived data AND a cold Metro cache so neither layer can
+          # reuse the standard build's unflagged bundle (transform cache is
+          # keyed without env vars, which silently ate the flag twice). The
+          # flag must reach Metro's env inlining inside the Xcode bundle
+          # phase, which does not inherit the shell export, so write it to
+          # .env.local (gitignored; Metro loads it with top priority at
+          # bundle time) and keep the export as well.
           export EXPO_PUBLIC_SCREENSHOT_SEED=1
+          export METRO_CACHE_DIR="$PWD/.metro-cache-premium"
+          rm -rf "$METRO_CACHE_DIR" "${TMPDIR:-/tmp}/metro-cache" "${TMPDIR:-/tmp}/metro-"*
           printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\n' > .env.local
           rm -rf build-dd-premium
           status=0
           xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Release -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd-premium CODE_SIGNING_ALLOWED=NO build > build-premium.log 2>&1 || status=$?
           rm -f .env.local
+          # Prove the flag was inlined before installing anything (the two
+          # earlier failures were silent cache hits, visible only on device).
+          BUNDLE_FILE=$(find build-dd-premium/Build/Products -name "main.jsbundle" | head -1)
+          echo "Premium bundle: $BUNDLE_FILE"
+          grep -a -o 'EXPO_PUBLIC_SCREENSHOT_SEED[^"]*' "$BUNDLE_FILE" | head -3 || true
+          grep -a -c 'SCREENSHOT_SEED' "$BUNDLE_FILE" || true
           cp build-premium.log "$GITHUB_WORKSPACE/artifacts/build-premium.log" || true
           if [ "$status" -ne 0 ]; then grep -A3 -E "error:" build-premium.log | head -60; tail -40 build-premium.log; exit "$status"; fi
           FOUND=$(find build-dd-premium/Build/Products -maxdepth 2 -name "Tempo.app" | head -1)

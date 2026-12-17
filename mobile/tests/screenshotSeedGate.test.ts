@@ -35,6 +35,10 @@ test('screenshot workflow bakes the seed flag via .env.local, never a committed 
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/ios-screenshots.yml'), 'utf8');
   assert.ok(workflow.includes("printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\\n' > .env.local"));
   assert.ok(workflow.includes('rm -f .env.local'));
+  // Metro's transform cache is keyed without env vars; the premium build
+  // must start cold or it silently reuses the standard build's bundle.
+  assert.ok(workflow.includes('METRO_CACHE_DIR'));
+  assert.ok(workflow.includes('rm -rf "$METRO_CACHE_DIR"'));
   // .env.local must stay gitignored so the flag can never leak into a
   // shipped build through a committed file.
   const gitignore = fs.readFileSync(path.join(__dirname, '../../.gitignore'), 'utf8');
