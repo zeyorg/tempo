@@ -22,6 +22,15 @@ test('premium override and dev menu are gated on SCREENSHOT_SEED_ENABLED, not ra
   assert.ok(!source.includes('onOpenDevTools={__DEV__ ?'));
 });
 
+test('seeded startup apply is inert outside the screenshot seed flag', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  // Self-applying seed for the CI premium pass; must require the flag AND
+  // explicitly exclude __DEV__ so dev-menu behavior is unchanged locally.
+  assert.ok(source.includes("SCREENSHOT_SEED_ENABLED && !(typeof __DEV__ !== 'undefined' && __DEV__)"));
+  assert.ok(source.includes('setDevPremium(true)'));
+  assert.ok(source.includes('buildDevAnalyticsState({ ...hydratedState, onboardingComplete: true })'));
+});
+
 test('flag definition requires __DEV__ or the explicit screenshot build var', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/shared/lib/devTools.ts'), 'utf8');
   const flagBlock = source.slice(source.indexOf('export const SCREENSHOT_SEED_ENABLED'));

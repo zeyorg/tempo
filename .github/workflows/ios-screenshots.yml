@@ -107,6 +107,10 @@ jobs:
           EXPO_PUBLIC_SCREENSHOT_SEED: "1"
         run: |
           set -eo pipefail
+          # Fresh derived data so Metro cannot reuse the standard build's
+          # unflagged bundle; export so the bundle phase inherits the flag.
+          export EXPO_PUBLIC_SCREENSHOT_SEED=1
+          rm -rf build-dd-premium
           status=0
           xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Release -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd-premium CODE_SIGNING_ALLOWED=NO build > build-premium.log 2>&1 || status=$?
           cp build-premium.log "$GITHUB_WORKSPACE/artifacts/build-premium.log" || true

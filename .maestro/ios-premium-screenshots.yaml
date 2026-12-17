@@ -1,9 +1,10 @@
 appId: com.tempo.focustrainer
 ---
 # Premium pass: requires a build with EXPO_PUBLIC_SCREENSHOT_SEED=1 baked in
-# (see shared/lib/devTools.ts). 5 logo taps open the dev menu; "Seed analytics
-# data + premium" unlocks premium and seeds a level-6, 90-day mixed history,
-# so premium analytics sections render with realistic/big numbers at 1.35x.
+# (see shared/lib/devTools.ts). The seeded build applies the level-6, 90-day
+# mixed history + premium override at startup (the logo-tap dev menu's 600ms
+# window can't be driven by Maestro), so premium analytics sections render
+# with realistic/big numbers at 1.35x.
 # Maestro text selectors are whole-string regexes; use .*text.* partials.
 - launchApp:
     clearState: true
@@ -65,21 +66,9 @@ appId: com.tempo.focustrainer
 - extendedWaitUntil:
     visible: ".*Start here.*"
     timeout: 20000
-# 5 taps on the Tempo logo open the dev menu (DashboardScreen onLogoTap).
-- tapOn:
-    point: "11%, 13%"
-- tapOn:
-    point: "11%, 13%"
-- tapOn:
-    point: "11%, 13%"
-- tapOn:
-    point: "11%, 13%"
-- tapOn:
-    point: "11%, 13%"
-- extendedWaitUntil:
-    visible: ".*Seed analytics data.*"
-    timeout: 15000
-- tapOn: ".*Seed analytics data.*"
+# Seeded build: premium + level-6/90-day history applied at startup, so Home
+# already renders the premium layout. Settle before capturing.
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible: ".*Start Rep.*"
     timeout: 20000

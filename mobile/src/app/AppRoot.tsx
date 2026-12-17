@@ -1939,7 +1939,18 @@ function TempoApp() {
       }
       cacheEpochRef.current += 1;
       ownerIdRef.current = result.loaded?.ownerId ?? null;
-      setUserStateAndRef(toAppState(result.loaded));
+      const hydratedState = toAppState(result.loaded);
+      // CI screenshot premium pass (Release build, seed flag baked in): the
+      // logo-tap dev menu can't be driven reliably by Maestro (600ms tap
+      // window vs Maestro's ~1-3s tap cadence), so when the seed flag is on
+      // without __DEV__, apply the seeded analytics state and premium
+      // override once at startup. Inert in shipped builds (flag never set).
+      if (SCREENSHOT_SEED_ENABLED && !(typeof __DEV__ !== 'undefined' && __DEV__)) {
+        setDevPremium(true);
+        setUserStateAndRef(syncChallengeProgress(buildDevAnalyticsState({ ...hydratedState, onboardingComplete: true })).state);
+      } else {
+        setUserStateAndRef(hydratedState);
+      }
       // A sign-out that died between its reset marker and its rep clear leaves
       // the old rep on disk. The reset load just completed; finish the rep
       // cleanup before the resume effect can run, so an old account's rep
