@@ -134,6 +134,11 @@ appId: com.tempo.focustrainer
       - tapOn:
           text: ".*Save Rep.*"
           index: 1
+- runFlow:
+    when:
+      visible: ".*Same time tomorrow.*"
+    commands:
+      - tapOn: ".*Not now.*"
 - extendedWaitUntil:
     visible: ".*(comeback is the rep|Start Rep).*"
     timeout: 20000
