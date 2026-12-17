@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ChevronDown, ChevronRight, RotateCcw, ShieldCheck, Target, X, type LucideIcon } from 'lucide-react-native';
+import { ChevronRight, RotateCcw, ShieldCheck, Target, X, type LucideIcon } from 'lucide-react-native';
 import { MotionPressable } from './MotionPressable';
 import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 import { TempoLogo } from './TempoLogo';
@@ -203,8 +203,6 @@ export function PaywallView({
   const reduceMotion = useReducedMotionPreference();
   const compact = height < 1000;
   const stackFooter = width < 360 || fontScale > 1.2;
-  const [showWeeklyShortcut, setShowWeeklyShortcut] = useState(true);
-  const scrollRef = useRef<ScrollView>(null);
 
   const visiblePlans: PaywallPlan[] = ['annual', 'monthly', 'weekly'];
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
@@ -221,18 +219,10 @@ export function PaywallView({
       {/* This scroll view uses inline styles; bypass NativeWind's wrapper so its native ref reaches scrollToEnd. */}
       <ScrollView
         cssInterop={false}
-        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, minHeight: 0 }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8 }}
         keyboardShouldPersistTaps="handled"
-        onScroll={event => {
-          const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-          if (contentOffset.y > 0 && contentOffset.y + layoutMeasurement.height >= contentSize.height - 24) {
-            setShowWeeklyShortcut(false);
-          }
-        }}
-        scrollEventThrottle={16}
       >
       {/* Header: logo + close */}
       <View className={`${compact ? 'mb-2.5' : 'mb-4'} flex-row items-start justify-between`}>
@@ -303,31 +293,31 @@ export function PaywallView({
           </View>
         </View>
 
-        {/* Plan selection */}
-        <View className={compact ? 'mt-3.5 gap-2' : 'mt-5 gap-3'}>
-        {visiblePlans.map((planId, index) => (
-          <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
-            <PlanRow
-              plan={{
-                ...PAYWALL_PLAN_OPTIONS[planId],
-                primaryPrice: revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—',
-                billing: revenueCatPlanDetails?.[planId]
-                  ? PAYWALL_PLAN_OPTIONS[planId].billing
-                  : revenueCatPlanDetails === undefined ? 'Loading App Store price…' : 'App Store price unavailable',
-              }}
-              selected={selectedPlan === planId}
-              onPress={() => onSelectPlan(planId)}
-              compact={compact}
-              stacked={fontScale > 1.5}
-            />
-          </PaywallEntrance>
-        ))}
-        </View>
-
       <FooterLinks onRestorePurchases={onRestorePurchases} billingStatus={billingStatus} />
       </ScrollView>
 
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
+        {/* Plan selection pinned above the purchase bar: prices stay visible
+            without scrolling at every text size and screen height. */}
+        <View className={compact ? 'gap-2' : 'gap-3'} style={{ marginBottom: 10 }}>
+          {visiblePlans.map((planId, index) => (
+            <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
+              <PlanRow
+                plan={{
+                  ...PAYWALL_PLAN_OPTIONS[planId],
+                  primaryPrice: revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—',
+                  billing: revenueCatPlanDetails?.[planId]
+                    ? PAYWALL_PLAN_OPTIONS[planId].billing
+                    : revenueCatPlanDetails === undefined ? 'Loading App Store price…' : 'App Store price unavailable',
+                }}
+                selected={selectedPlan === planId}
+                onPress={() => onSelectPlan(planId)}
+                compact={compact}
+                stacked={fontScale > 1.5}
+              />
+            </PaywallEntrance>
+          ))}
+        </View>
         <View style={stackFooter ? { alignItems: 'stretch' } : { flexDirection: 'row', alignItems: 'center' }}>
         <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 1, flexShrink: 1 }} nestedScrollEnabled>
         <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} className="mb-2 text-center text-xs leading-4 text-ink-mute">
@@ -339,22 +329,6 @@ export function PaywallView({
           </Text>
         )}
         </ScrollView>
-        {showWeeklyShortcut && selectedPlan !== 'weekly' && (
-          <MotionPressable
-            onPress={() => {
-              onViewAllPlans?.();
-              scrollRef.current?.scrollToEnd({ animated: !reduceMotion });
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="See weekly plan"
-            style={{ minHeight: 44, justifyContent: 'center', marginLeft: stackFooter ? 0 : 8 }}
-          >
-            <View className="flex-row items-center gap-1">
-              <Text maxFontSizeMultiplier={1.5} className="text-xs font-semibold text-ink-mute">See weekly plan</Text>
-              <ChevronDown size={13} color={COLORS.inkSoft} strokeWidth={2.2} />
-            </View>
-          </MotionPressable>
-        )}
         </View>
         <PaywallContinueButton
           purchase

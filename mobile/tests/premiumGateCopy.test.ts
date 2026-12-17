@@ -56,13 +56,16 @@ test('paywall keeps the preview before plans and the disclosure with the purchas
   const source = fs.readFileSync(path.join(__dirname, '../src/shared/components/PaywallView.tsx'), 'utf8');
   const benefitsIndex = source.indexOf('Premium includes');
   const previewIndex = source.indexOf('<PremiumAnalyticsPreview compact />');
-  const plansIndex = source.indexOf('{/* Plan selection */}');
+  const plansIndex = source.indexOf('{/* Plan selection pinned');
 
   assert.ok(previewIndex < benefitsIndex);
   assert.ok(previewIndex < plansIndex);
   assert.ok(!source.includes('!compact && <View'));
   assert.ok(!source.includes('compact && <View className="mt-3">'));
   assert.ok(source.includes('style={{ flex: 1, minHeight: 0 }}'));
+  // Plans live in the pinned footer below the scroll view, so prices stay
+  // visible without scrolling at every text size.
+  assert.ok(plansIndex > source.indexOf('</ScrollView>'));
   assert.ok(source.indexOf('</ScrollView>') < source.indexOf('<PaywallContinueButton', plansIndex));
   assert.ok(source.includes("revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—'"));
   assert.ok(source.includes('PAYWALL_PLAN_OPTIONS[selectedPlan].label'));
