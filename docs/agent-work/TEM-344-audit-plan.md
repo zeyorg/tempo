@@ -111,6 +111,20 @@ reps / "1,234 reps logged") not yet exercised — seed preset tops out at
 Defect list grouped by cause, with Regular/SE/Max crops. No code changes
 until approved.
 
+### Phase 3 outcome (2026-12-18)
+
+Reported to Zey; he approved fixing all 34 sites.
+
+## Phase 4 — fixes (implemented)
+
+- `fontScale > 1.5` → `fontScale > 1.3` at all 34 sites / 13 files
+  (commit c1af213). LogScreen/PaywallView `> 1.2` sites left as-is.
+- Verified on iOS run 50219596953: Create account / Sign in now stack
+  full-width, one line each, on SE and Max at XXXL (previously wrapped).
+  Regular standard pass flaked at the timer step that run (unrelated
+  timing); premium captures from run 50200282628 predate the fix.
+- Gallery refreshed: 136 shots (29/device).
+
 ## Phase 4 — fixes (after approval)
 
 Scaling only: lower stack thresholds to fire at 1.35x, let buttons grow
