@@ -291,8 +291,13 @@ export function Dashboard({
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [levelPaywallOpen, setLevelPaywallOpen] = useState(false);
   const reduceMotion = useReducedMotionPreference();
-  const { fontScale, width: viewportWidth } = useWindowDimensions();
+  const { fontScale, width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const stacked = fontScale > 1.3;
+  // SE-class short screens (667pt) at XXXL: wrapping the header row pushes
+  // the consistency chip + emergency button onto their own line, which reads
+  // as broken even though nothing clips. Keep one row and shrink the fixed
+  // 68pt logo box instead; taller screens keep the stacking behavior.
+  const compactHeader = viewportHeight < 700 && fontScale > 1.15;
   const layoutScale = getLayoutScale(viewportWidth);
   const ringSize = scaled(DASHBOARD_RING_SIZE, layoutScale);
 
@@ -338,10 +343,10 @@ export function Dashboard({
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <View className="mb-3 flex-row items-center justify-between" style={stacked ? { flexWrap: 'wrap', rowGap: 8 } : undefined}>
+        <View className="mb-3 flex-row items-center justify-between" style={stacked && !compactHeader ? { flexWrap: 'wrap', rowGap: 8 } : undefined}>
           <View>
             <View className="flex-row items-center">
-              <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: compactHeader ? scaled(48, layoutScale) : 68, height: compactHeader ? scaled(48, layoutScale) : 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
                 <Pressable onPress={onLogoTap} disabled={!onOpenDevTools} accessible={false}>
                   <TempoLogo size={scaled(36, layoutScale)} />
                 </Pressable>
