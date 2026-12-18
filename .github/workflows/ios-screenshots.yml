@@ -7,6 +7,11 @@ name: iOS screenshots (manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      text_size:
+        description: "Dynamic Type category to capture at (default XXXL = largest standard text, ~1.35x)"
+        required: false
+        default: "UICTContentSizeCategoryXXXL"
 
 permissions:
   contents: read
@@ -136,10 +141,11 @@ jobs:
           test -n "$APP_PATH_PREMIUM"
           echo "app=$APP_PATH_PREMIUM" >> "$GITHUB_OUTPUT"
 
-      - name: Screenshot each simulator at largest standard text size
+      - name: Screenshot each simulator at chosen text size
         env:
           APP_PATH: ${{ steps.build.outputs.app }}
           APP_PATH_PREMIUM: ${{ steps.build-premium.outputs.app }}
+          TEXT_SIZE: ${{ inputs.text_size || 'UICTContentSizeCategoryXXXL' }}
           SE_UDID: ${{ steps.sims.outputs.se }}
           REG_UDID: ${{ steps.sims.outputs.regular }}
           MAX_UDID: ${{ steps.sims.outputs.max }}
@@ -151,7 +157,7 @@ jobs:
             echo "=== $name ($udid) ==="
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
-            xcrun simctl spawn "$udid" defaults write "Apple Global Domain" UIPreferredContentSizeCategoryName UICTContentSizeCategoryXXXL
+            xcrun simctl spawn "$udid" defaults write "Apple Global Domain" UIPreferredContentSizeCategoryName "$TEXT_SIZE"
             xcrun simctl spawn "$udid" defaults read -g UIPreferredContentSizeCategoryName || true
             xcrun simctl install "$udid" "$APP_PATH"
             mkdir -p "artifacts/$name"
