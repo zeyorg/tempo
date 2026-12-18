@@ -20,10 +20,16 @@ appId: com.tempo.focustrainer
     visible: ".*TRAINING PROFILE.*"
     timeout: 15000
 - takeScreenshot: 31-you-premium-top
-- swipe:
-    direction: UP
-    percent: 60
+- scrollUntilVisible:
+    element: ".*Show deeper stats.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - takeScreenshot: 32-you-premium-mid
+# Deeper premium sections (trends, records, skill path, achievements,
+# categories, challenges, lifetime) sit behind this disclosure.
+- tapOn: ".*Show deeper stats.*"
+- waitForAnimationToEnd
 - swipe:
     direction: UP
     percent: 60
@@ -32,6 +38,10 @@ appId: com.tempo.focustrainer
     direction: UP
     percent: 60
 - takeScreenshot: 34-you-premium-bottom
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 37-you-premium-tail
 # Reps history with seeded rows (mixed outcomes, big totals).
 - tapOn:
     point: "37%, 96%"
