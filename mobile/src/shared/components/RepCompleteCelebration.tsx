@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { Pressable, Text, View, ViewStyle } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
   SharedValue,
@@ -138,6 +139,10 @@ export function RepCompleteCelebration({
   autoDismissMs?: number;
 }) {
   const reduceMotion = useReducedMotionPreference();
+  const insets = useSafeAreaInsets();
+  // At AX sizes the centered stack can outgrow the screen; pad it clear of the
+  // status bar / home indicator so the scrolled-to ends stay readable.
+  const largeText = useWindowDimensions().fontScale > 1.3;
   const fade = useSharedValue(0);
   const scale = useSharedValue(0.4);
   const lineA = useSharedValue(0);
@@ -236,7 +241,19 @@ export function RepCompleteCelebration({
         backdropStyle,
       ]}
     >
-      <Pressable onPress={onDismiss} className="flex-1 items-center justify-center bg-paper/95 px-6">
+      <Pressable onPress={onDismiss} className="flex-1 bg-paper/95">
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 24,
+            paddingTop: largeText ? insets.top + 16 : 0,
+            paddingBottom: largeText ? insets.bottom + 16 : 0,
+          }}
+          showsVerticalScrollIndicator={false}
+        >
         <Animated.View
           style={[
             {
@@ -255,8 +272,9 @@ export function RepCompleteCelebration({
         >
           <OutcomeIcon outcome={outcome} color={meta.color} />
         </Animated.View>
-        <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
+        <Text maxFontSizeMultiplier={1.3} className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
         <Text
+          maxFontSizeMultiplier={1.3}
           className="mb-5 font-bold text-ink"
           style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, paddingBottom: 4 }}
         >
@@ -286,7 +304,7 @@ export function RepCompleteCelebration({
           >
             <Trophy size={20} color={COLORS.rust} strokeWidth={2.4} />
             <View style={{ flexShrink: 1 }}>
-              <Text className="text-xs font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-xs font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
               <Text className="mt-0.5 text-sm leading-[18px] text-ink-mute">{personalBest.detail}</Text>
             </View>
           </Animated.View>
@@ -350,7 +368,7 @@ export function RepCompleteCelebration({
 
         {session && stats?.todayCountLabel && (
           <Animated.View style={[{ marginTop: 24 }, b]}>
-            <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold uppercase tracking-wide text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
               {stats.todayCountLabel}
             </Text>
           </Animated.View>
@@ -359,6 +377,7 @@ export function RepCompleteCelebration({
         {session && stats?.staminaLabel && (
           <Animated.View style={[{ marginTop: stats?.todayCountLabel ? 6 : 24, alignItems: 'center' }, d]}>
             <Text
+              maxFontSizeMultiplier={1.3}
               className="uppercase tracking-widest"
               style={{
                 color: stats.staminaLabelIsLevelProgress ? COLORS.ember : COLORS.sageDeep,
@@ -380,7 +399,8 @@ export function RepCompleteCelebration({
           </Animated.View>
         )}
 
-        <Text className="mt-10 text-xs uppercase tracking-widest text-ink-mute">Tap anywhere to dismiss</Text>
+        <Text maxFontSizeMultiplier={1.3} className="mt-10 text-xs uppercase tracking-widest text-ink-mute">Tap anywhere to dismiss</Text>
+        </ScrollView>
       </Pressable>
     </Animated.View>
   );

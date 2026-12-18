@@ -19,8 +19,8 @@ function settingsControls(prefs: Record<string, unknown>, updates: Record<string
   const end = settings.indexOf('      </Card>', start);
   assert.ok(start >= 0 && end > start);
   const jsx = settings.slice(start, end);
-  const names = ['React', 'prefs', 'updatePref', 'setReminderTimeOpen', 'formatReminderTime', 'MotionPressable', 'Text', 'View', 'ChevronRight', 'Toggle', 'COLORS'];
-  const values = [React, prefs, (patch: Record<string, unknown>) => updates.push({ ...prefs, ...patch }), () => {}, () => '9:00 AM', 'button', 'span', 'div', 'i', 'toggle', { inkSoft: '#000' }];
+  const names = ['React', 'prefs', 'updatePref', 'setReminderTimeOpen', 'formatReminderTime', 'MotionPressable', 'Text', 'View', 'ChevronRight', 'Toggle', 'COLORS', 'stacked'];
+  const values = [React, prefs, (patch: Record<string, unknown>) => updates.push({ ...prefs, ...patch }), () => {}, () => '9:00 AM', 'button', 'span', 'div', 'i', 'toggle', { inkSoft: '#000' }, false];
   return compile(`return <>${jsx}</>;`, names, values);
 }
 

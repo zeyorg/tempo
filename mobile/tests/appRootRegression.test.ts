@@ -516,7 +516,10 @@ test('challenge auto-seed effect reruns when session history changes', () => {
 test('local AppRoot updates stamp profile edit clocks while startup hydration stays raw', () => {
   assert.match(appRoot, /stampLocalProfileEdits\(\s*previous,\s*next,\s*nextSemanticEditTime/);
   // setUserStateAndRef is the raw setter (it never stamps profile clocks).
-  assert.ok(appRoot.includes('setUserStateAndRef(toAppState(result.loaded));'));
+  // Startup hydration routes through it directly, plus the CI screenshot
+  // seed branch (TEM-344) which also uses the raw setter.
+  assert.ok(appRoot.includes('const hydratedState = toAppState(result.loaded);'));
+  assert.ok(appRoot.includes('setUserStateAndRef(hydratedState);'));
 });
 
 test('unreadable startup state reaches the existing recovery boundary without opening persistence', () => {

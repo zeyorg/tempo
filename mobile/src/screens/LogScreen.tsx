@@ -174,6 +174,8 @@ export function LogView({
   }, [calendarStore, calendarTiming]);
   useLayoutEffect(() => { calendarTiming.commit(calendarState); }, [calendarState, calendarTiming]);
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editGoal, setEditGoal] = useState('');
@@ -396,7 +398,7 @@ export function LogView({
         </View>
 
         <Card className="mb-5 items-center rounded-2xl border-rule bg-paper-lift py-8">
-          <Text className={`mb-3 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-widest ${getStatusPillClass(selected)}`}>
+          <Text maxFontSizeMultiplier={1.3} className={`mb-3 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-widest ${getStatusPillClass(selected)}`}>
             {getDetailStatusLabel(selected)}
           </Text>
           <Text className="text-center text-2xl font-semibold text-ink">{selected.goal || 'Focus rep'}</Text>
@@ -404,9 +406,9 @@ export function LogView({
             {formatDistanceToNow(selected.startTime, { addSuffix: true })} / {format(selected.startTime, 'h:mm a')}
           </AppText>
           <View className="mt-3 rounded-full border border-rule bg-paper px-2.5 py-0.5">
-            <Text className="text-xs font-medium text-ink-mute">{getModeLabel(selected.mode)}</Text>
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-medium text-ink-mute">{getModeLabel(selected.mode)}</Text>
           </View>
-          <View className="mt-5 flex-row gap-2">
+          <View className="mt-5 flex-row flex-wrap justify-center gap-2">
             <Button variant="secondary" onPress={startEdit}>Edit</Button>
             <Button
               variant="danger"
@@ -464,7 +466,7 @@ export function LogView({
                         accessibilityState={{ selected: active, disabled: blocked }}
                         className={`flex-1 items-center rounded-xl border py-3 ${active ? activeClass[outcome] : 'border-rule bg-paper-lift'}`}
                       >
-                        <Text className={`text-sm font-semibold ${active ? '' : 'text-ink-faint'}`}>{labels[outcome]}</Text>
+                        <Text maxFontSizeMultiplier={1.3} className={`text-sm font-semibold ${active ? '' : 'text-ink-faint'}`}>{labels[outcome]}</Text>
                       </MotionPressable>
                     );
                   })}
@@ -490,9 +492,9 @@ export function LogView({
               </View>
             </View>
 
-            <View className="mt-3 flex-row gap-3">
-              <Button variant="teal" onPress={saveEdit} className="flex-1">Save changes</Button>
-              <Button variant="secondary" onPress={cancelEdit} className="flex-1">Cancel</Button>
+            <View className={`mt-3 gap-3 ${stacked ? '' : 'flex-row'}`}>
+              <Button variant="teal" onPress={saveEdit} className={stacked ? '' : 'flex-1'}>Save changes</Button>
+              <Button variant="secondary" onPress={cancelEdit} className={stacked ? '' : 'flex-1'}>Cancel</Button>
             </View>
           </Card>
         )}
@@ -540,15 +542,15 @@ export function LogView({
 
           <View className="gap-3">
             {selected.isManual && (
-              <View className="flex-row items-center justify-between">
+              <View className="flex-row flex-wrap items-center justify-between gap-x-3">
                 <Text className="text-xs text-ink-faint">Source</Text>
                 <Text className="text-xs text-ink-mute">Manual log</Text>
               </View>
             )}
             {selected.earlyEndReason && (
-              <View className="flex-row items-center justify-between">
+              <View className="flex-row flex-wrap items-center justify-between gap-x-3">
                 <Text className="text-xs text-ink-faint">Stopped because</Text>
-                <Text className="text-xs text-ink-mute">{selected.earlyEndReason}</Text>
+                <Text className="shrink text-xs text-ink-mute">{selected.earlyEndReason}</Text>
               </View>
             )}
             {progressSignals.map((signal, index) => {
@@ -683,8 +685,8 @@ export function LogView({
       )}
     >
       <View className="mb-4 flex-row items-center justify-between">
-        <Text className="flex-1 pr-2 text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Your reps</Text>
-        <View className="flex-row items-center gap-1">
+        <Text className="flex-1 pr-2 text-ink" numberOfLines={stacked ? undefined : 1} adjustsFontSizeToFit={!stacked} minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Your reps</Text>
+        <View className="shrink-0 flex-row items-center gap-1">
           <RepsCalendarButton onPress={openMonth} />
           <RepsFilterButton activeCount={activeFilterCount} expanded={filtersOpen} onPress={() => setFiltersOpen(true)} />
         </View>

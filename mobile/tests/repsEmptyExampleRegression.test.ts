@@ -33,8 +33,8 @@ test('completed row renders a noninteractive example and preserves real row butt
   const View = ({ children }: any) => React.createElement('div', null, children);
   const Text = ({ children }: any) => React.createElement('span', null, children);
   const MotionPressable = ({ children, accessibilityLabel }: any) => React.createElement('button', { 'aria-label': accessibilityLabel }, children);
-  const CompletedRow = new Function('React', 'View', 'Text', 'MotionPressable', 'completedStatus', 'getUrgeCount', 'format', 'MoreHorizontal', 'COLORS', 'DISPLAY_FONT_BOLD', `${javascript}; return CompletedRow;`)(
-    React, View, Text, MotionPressable, () => ({ label: 'Clean', className: '' }), () => 0, () => '10:00 AM', () => null, { inkSoft: '' }, '',
+  const CompletedRow = new Function('React', 'View', 'Text', 'MotionPressable', 'completedStatus', 'getUrgeCount', 'format', 'MoreHorizontal', 'COLORS', 'DISPLAY_FONT_BOLD', 'useWindowDimensions', `${javascript}; return CompletedRow;`)(
+    React, View, Text, MotionPressable, () => ({ label: 'Clean', className: '' }), () => 0, () => '10:00 AM', () => null, { inkSoft: '' }, '', () => ({ fontScale: 1, width: 375, height: 812 }),
   );
   const session = { goal: 'Untangle the auth flow', durationSeconds: 1500, targetDurationMinutes: 25, startTime: 0 };
   for (const compact of [false, true]) {

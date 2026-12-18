@@ -1,0 +1,55 @@
+appId: com.tempo.focustrainer
+---
+# Premium pass: requires a build with EXPO_PUBLIC_SCREENSHOT_SEED=1 baked in
+# (see shared/lib/devTools.ts). The seeded build applies the level-6, 90-day
+# mixed history + premium override at startup and boots straight into Home
+# with onboarding complete, so this flow skips onboarding entirely and walks
+# the seeded Home / You (analytics) / Reps screens at 1.35x.
+# Maestro text selectors are whole-string regexes; use .*text.* partials.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*Start Rep.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 30-home-premium
+# You tab: profile header, stamina card, return loop, then premium sections.
+- tapOn:
+    point: "87%, 96%"
+- extendedWaitUntil:
+    visible: ".*TRAINING PROFILE.*"
+    timeout: 15000
+- takeScreenshot: 31-you-premium-top
+- scrollUntilVisible:
+    element: ".*Show deeper stats.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- takeScreenshot: 32-you-premium-mid
+# Deeper premium sections (trends, records, skill path, achievements,
+# categories, challenges, lifetime) sit behind this disclosure.
+- tapOn: ".*Show deeper stats.*"
+- waitForAnimationToEnd
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 33-you-premium-lower
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 34-you-premium-bottom
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 37-you-premium-tail
+# Reps history with seeded rows (mixed outcomes, big totals).
+- tapOn:
+    point: "37%, 96%"
+- extendedWaitUntil:
+    visible: ".*Your reps.*"
+    timeout: 15000
+- takeScreenshot: 35-reps-seeded
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 36-reps-seeded-lower

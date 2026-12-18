@@ -68,16 +68,16 @@ function PaywallFeature({ icon: Icon, iconColor, label, detail, compact }: {
   );
 }
 
-function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption; selected: boolean; onPress: () => void; compact: boolean }) {
+function PlanRow({ plan, selected, onPress, compact, stacked }: { plan: PaywallPlanOption; selected: boolean; onPress: () => void; compact: boolean; stacked: boolean }) {
   return (
     <View style={plan.badge ? { marginTop: 10, overflow: 'visible' } : undefined}>
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3.5' : 'py-4'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
+        className={`${stacked ? 'items-stretch' : 'flex-row items-center justify-between'} rounded-xl border px-4 ${compact ? 'py-3.5' : 'py-4'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
       >
-        <View className="min-w-0 flex-1 flex-row items-center gap-3">
+        <View className={`min-w-0 ${stacked ? '' : 'flex-1'} flex-row items-center gap-3`}>
           <View className={`h-4 w-4 items-center justify-center rounded-full border-2 ${selected ? 'border-ember' : 'border-rule'}`}>
             {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
           </View>
@@ -86,7 +86,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
             <Text className="mt-0.5 text-sm text-ink-mute">{plan.billing}</Text>
           </View>
         </View>
-        <View className="ml-3 items-end">
+        <View className={stacked ? 'ml-7 mt-2 items-start' : 'ml-3 items-end'}>
           <View className="flex-row items-baseline gap-0.5">
             <Text
               className={selected ? 'text-ink' : 'text-ink-mute'}
@@ -101,7 +101,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
       {plan.badge && (
         <View style={{ position: 'absolute', top: 0, right: 26, zIndex: 1, transform: [{ translateY: -7 }] }}>
           <View className="rounded-full border border-sage/60 bg-paper px-2.5 py-0.5">
-            <Text className="text-xs font-medium tracking-wide text-sage-deep" numberOfLines={1}>{plan.badge}</Text>
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-medium tracking-wide text-sage-deep" numberOfLines={1}>{plan.badge}</Text>
           </View>
         </View>
       )}
@@ -158,7 +158,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress, disabled = 
         onPress={onPress}
         style={{ minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
       >
-        <Text className={`text-center text-lg ${purchase ? 'font-semibold' : 'font-bold'} text-paper`} style={{ marginHorizontal: 24 }}>{label}</Text>
+        <Text maxFontSizeMultiplier={1.5} className={`text-center text-lg ${purchase ? 'font-semibold' : 'font-bold'} text-paper`} style={{ marginHorizontal: 24 }}>{label}</Text>
         <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
           <ChevronRight size={23} color={COLORS.paper} strokeWidth={2.7} />
         </View>
@@ -251,7 +251,7 @@ export function PaywallView({
               Tempo
             </Text>
             <View className="rounded-full border border-ember/70 px-2 py-0.5">
-              <Text className="text-xs font-bold uppercase tracking-widest text-ember">Premium</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-xs font-bold uppercase tracking-widest text-ember">Premium</Text>
             </View>
           </View>
         </View>
@@ -280,8 +280,8 @@ export function PaywallView({
         {selectedOffer?.trialEligible && (
           <View className={`${compact ? 'mt-1.5' : 'mt-2'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-3 py-1`}>
             <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-            <Text className="text-xs font-bold text-sage-deep">{copy.trialBadge}</Text>
-            <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
+            <Text maxFontSizeMultiplier={1.3} className="text-xs font-bold text-sage-deep">{copy.trialBadge}</Text>
+            <Text maxFontSizeMultiplier={1.3} className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
           </View>
         )}
       </View>
@@ -318,6 +318,7 @@ export function PaywallView({
               selected={selectedPlan === planId}
               onPress={() => onSelectPlan(planId)}
               compact={compact}
+              stacked={fontScale > 1.3}
             />
           </PaywallEntrance>
         ))}
@@ -329,11 +330,11 @@ export function PaywallView({
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
         <View style={stackFooter ? { alignItems: 'stretch' } : { flexDirection: 'row', alignItems: 'center' }}>
         <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 1, flexShrink: 1 }} nestedScrollEnabled>
-        <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} className="mb-2 text-center text-xs leading-4 text-ink-mute">
           {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligibility ?? 'unknown')}.
         </Text>
         {billingStatus && (
-          <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
+          <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} className="mb-2 text-center text-xs leading-4 text-ink-mute">
             {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
           </Text>
         )}
@@ -349,7 +350,7 @@ export function PaywallView({
             style={{ minHeight: 44, justifyContent: 'center', marginLeft: stackFooter ? 0 : 8 }}
           >
             <View className="flex-row items-center gap-1">
-              <Text className="text-xs font-semibold text-ink-mute">See weekly plan</Text>
+              <Text maxFontSizeMultiplier={1.5} className="text-xs font-semibold text-ink-mute">See weekly plan</Text>
               <ChevronDown size={13} color={COLORS.inkSoft} strokeWidth={2.2} />
             </View>
           </MotionPressable>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { ArrowLeft, Leaf, Zap } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../components';
 import { formatDuration } from '../shared/lib/format';
@@ -109,6 +109,8 @@ export function RecoveryView({
   }, [duration, userState.sessions, premium]);
 
   const handleCustomDuration = () => setCustomDurationOpen(true);
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
 
   const applyCustomDuration = (minutes: number) => {
     setDuration(minutes);
@@ -154,6 +156,7 @@ export function RecoveryView({
           >
             <Text
               className={duration === item ? 'text-lg text-paper' : 'text-base font-semibold text-ink-mute'}
+              maxFontSizeMultiplier={1.3}
               style={{ fontFamily: duration === item ? DISPLAY_FONT_BOLD : undefined, fontVariant: ['tabular-nums'] }}
             >
               {item}m
@@ -166,15 +169,15 @@ export function RecoveryView({
           accessibilityLabel="Custom reset length"
           className="min-h-12 min-w-[92px] items-center justify-center rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
         >
-          <Text className="text-base font-semibold text-ink-mute">Custom...</Text>
+          <Text className="text-base font-semibold text-ink-mute" maxFontSizeMultiplier={1.3}>Custom...</Text>
         </MotionPressable>
       </View>
 
       <View className="mb-6 rounded-xl border border-sage/30 bg-sage/10 px-3 py-3">
-        <View className="mb-2 flex-row items-center justify-between">
+        <View className="mb-2 flex-row items-center justify-between" style={stacked ? { flexDirection: 'column', alignItems: 'flex-start' } : undefined}>
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color="#5c8567" />
-            <Text className="text-xs font-bold uppercase tracking-wider text-sage-deep">
+            <Text className="text-xs font-bold uppercase tracking-wider text-sage-deep" maxFontSizeMultiplier={1.3}>
               Focus Tank
             </Text>
           </View>
@@ -195,11 +198,11 @@ export function RecoveryView({
           )}
         </View>
 
-        <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center justify-between" style={stacked ? { flexDirection: 'column', alignItems: 'flex-start' } : undefined}>
           <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {tankPreview.currentPct}% → {tankPreview.afterPct}% remaining
           </Text>
-          <Text className="text-xs font-semibold uppercase tracking-wide text-sage-deep">
+          <Text className="text-xs font-semibold uppercase tracking-wide text-sage-deep" maxFontSizeMultiplier={1.3}>
             Restores capacity
           </Text>
         </View>
@@ -244,6 +247,7 @@ export function RecoveryView({
               >
                 <Text
                   className={manualDuration === item ? 'text-sm font-bold text-paper' : 'text-sm font-semibold text-ink-mute'}
+                  maxFontSizeMultiplier={1.3}
                   style={{ fontVariant: ['tabular-nums'] }}
                 >
                   {item}m

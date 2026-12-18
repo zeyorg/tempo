@@ -28,7 +28,7 @@ import {
 } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { buildDevAnalyticsState } from '../shared/lib/devTools';
+import { buildDevAnalyticsState, SCREENSHOT_SEED_ENABLED } from '../shared/lib/devTools';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
 import { recordPendingIdleNudgeCancel, sweepPendingIdleNudgeCancels } from '../storage/idleNudgeReconciliation';
@@ -504,8 +504,11 @@ function TempoApp() {
     setCancelNotice: setTrialCancelNotice,
   }, setTrialNotice), []);
   // ponytail: dev-only premium override from the logo menu, in-memory so a reload drops it.
+  // SCREENSHOT_SEED_ENABLED also enables it so the CI screenshot build's premium
+  // pass can capture seeded analytics (see devTools.ts); inert without __DEV__ or
+  // the EXPO_PUBLIC_SCREENSHOT_SEED=1 build flag.
   const [devPremium, setDevPremium] = useState(false);
-  const hasPremiumEntitlement = (__DEV__ && devPremium) || (authIdentityResolvedRef.current
+  const hasPremiumEntitlement = (SCREENSHOT_SEED_ENABLED && devPremium) || (authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && revenueCatEntitlement.active);
   const entitlementCheckFailed = revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
@@ -1936,7 +1939,18 @@ function TempoApp() {
       }
       cacheEpochRef.current += 1;
       ownerIdRef.current = result.loaded?.ownerId ?? null;
-      setUserStateAndRef(toAppState(result.loaded));
+      const hydratedState = toAppState(result.loaded);
+      // CI screenshot premium pass (Release build, seed flag baked in): the
+      // logo-tap dev menu can't be driven reliably by Maestro (600ms tap
+      // window vs Maestro's ~1-3s tap cadence), so when the seed flag is on
+      // without __DEV__, apply the seeded analytics state and premium
+      // override once at startup. Inert in shipped builds (flag never set).
+      if (SCREENSHOT_SEED_ENABLED && !(typeof __DEV__ !== 'undefined' && __DEV__)) {
+        setDevPremium(true);
+        setUserStateAndRef(syncChallengeProgress(buildDevAnalyticsState({ ...hydratedState, onboardingComplete: true })).state);
+      } else {
+        setUserStateAndRef(hydratedState);
+      }
       // A sign-out that died between its reset marker and its rep clear leaves
       // the old rep on disk. The reset load just completed; finish the rep
       // cleanup before the resume effect can run, so an old account's rep
@@ -5226,7 +5240,7 @@ function TempoApp() {
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
       onOpenChallenge={() => setScreen('profile')}
-      onOpenDevTools={__DEV__ ? () => Alert.alert('Dev tools', undefined, [
+      onOpenDevTools={SCREENSHOT_SEED_ENABLED ? () => Alert.alert('Dev tools', undefined, [
         { text: 'Seed analytics data + premium', onPress: () => { setDevPremium(true); setUserState(prev => syncChallengeProgress(buildDevAnalyticsState({ ...prev, onboardingComplete: true })).state); } },
         { text: devPremium ? 'Turn premium off' : 'Turn premium on', onPress: () => setDevPremium(p => !p) },
         { text: 'Clear reps', style: 'destructive', onPress: () => setUserState(prev => ({ ...prev, sessions: [] })) },

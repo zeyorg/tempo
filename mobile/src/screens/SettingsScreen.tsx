@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, DevSettings, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, DevSettings, Linking, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Lightbulb, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -263,6 +263,8 @@ export function SettingsView({
   const accountStatusCopy = accountEmail ? `Signed in as ${accountEmail}` : 'Signed in to your Tempo account';
   const accountDeletionTarget = accountEmail || 'your Tempo account';
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
   const [exportLoading, setExportLoading] = useState(false);
@@ -545,9 +547,9 @@ export function SettingsView({
           }}
           accessibilityRole="button"
           accessibilityLabel={premium ? 'Manage rep categories' : 'Rep categories, Premium feature'}
-          className="flex-row items-center justify-between py-1"
+          className={stacked ? 'items-start gap-2 py-1' : 'flex-row items-center justify-between py-1'}
         >
-          <View className="flex-1 flex-row items-center gap-3">
+          <View className={stacked ? 'flex-row items-center gap-3 self-stretch' : 'flex-1 flex-row items-center gap-3'}>
             {premium ? (
               <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
                 <FolderKanban size={16} color="#a33028" />
@@ -588,13 +590,13 @@ export function SettingsView({
                 accessibilityState={{ selected: active }}
                 className={'flex-1 items-center rounded-lg border py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
               >
-                <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-faint')}>{label}</Text>
+                <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-faint')} maxFontSizeMultiplier={1.3}>{label}</Text>
               </MotionPressable>
             );
           })}
         </View>
         <View className="my-4 h-px bg-rule" />
-        <View className="flex-row items-center justify-between">
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3">
           <Text className="text-sm font-semibold text-ink">Weekly target</Text>
           <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatWeeklyTarget(weeklyTarget)}</Text>
         </View>
@@ -614,7 +616,7 @@ export function SettingsView({
                 accessibilityState={{ selected }}
                 className={'min-h-11 flex-1 items-center justify-center rounded-lg border ' + (selected ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
               >
-                <Text className={'text-xs font-bold ' + (selected ? 'text-ember' : 'text-ink-faint')}>{days}</Text>
+                <Text className={'text-xs font-bold ' + (selected ? 'text-ember' : 'text-ink-faint')} maxFontSizeMultiplier={1.3}>{days}</Text>
               </MotionPressable>
             );
           })}
@@ -626,9 +628,9 @@ export function SettingsView({
           accessibilityRole="button"
           accessibilityLabel={prefs.morningReminderEnabled === false ? 'Morning training reminder off' : `Morning training reminder time ${formatReminderTime(prefs.trainingTime)}`}
           accessibilityHint="Choose when your morning nudge arrives on training days."
-          className="min-h-12 flex-row items-center gap-3"
+          className={`min-h-12 flex-row items-center gap-3${stacked ? ' flex-wrap' : ''}`}
         >
-          <View className="flex-1">
+          <View className={stacked ? 'w-full' : 'flex-1'}>
             <Text className="text-sm font-semibold text-ink">Reminder time</Text>
             <Text className="mt-0.5 text-xs text-ink-mute">
               {prefs.morningReminderEnabled === false ? 'Morning nudge off. Choose a time to turn it on.' : prefs.trainingTime ? 'Morning nudge on each training day.' : 'Default. Morning nudge on each training day.'}
@@ -762,9 +764,9 @@ export function SettingsView({
           const repCategory = findCategoryByName(categories, rep.category);
           return (
             <View key={rep.id} className={`py-3 ${idx === scheduledReps.length - 1 ? '' : 'border-b border-rule'}`}>
-              <View className="flex-row items-center justify-between gap-3">
-                <View className="flex-1">
-                  <View className="flex-row items-center gap-1.5">
+              <View className={`flex-row items-center justify-between gap-3${stacked ? ' flex-wrap' : ''}`}>
+                <View className={stacked ? 'w-full' : 'flex-1'}>
+                  <View className={`flex-row items-center gap-1.5${stacked ? ' flex-wrap' : ''}`}>
                     <Text className="text-sm font-bold text-ink" numberOfLines={1}>
                       {getScheduledRepName(rep)}
                     </Text>
@@ -898,7 +900,7 @@ export function SettingsView({
                     accessibilityState={{ selected: draft.daysOfWeek.includes(day) }}
                     className={'flex-1 items-center rounded-lg border py-2 ' + (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
                   >
-                    <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>{label}</Text>
+                    <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')} maxFontSizeMultiplier={1.3}>{label}</Text>
                   </MotionPressable>
                 ))}
               </View>
@@ -933,7 +935,7 @@ export function SettingsView({
               </Text>
 
               <SettingsLabel>Depth mode</SettingsLabel>
-              <View className="mb-5 flex-row gap-1.5">
+              <View className={`mb-5 flex-row gap-1.5${stacked ? ' flex-wrap' : ''}`}>
                 {SCHEDULED_INTENSITY_STOPS.map(item => {
                   const active = scheduledStop === item.stop;
                   return (
@@ -942,9 +944,9 @@ export function SettingsView({
                       onPress={() => setScheduledStop(item.stop)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
-                      className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                      className={(stacked ? 'grow basis-[45%]' : 'flex-1') + ' items-center rounded-lg border px-1 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
                     >
-                      <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
+                      <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-mute')} maxFontSizeMultiplier={1.3}>{item.stop}</Text>
                     </MotionPressable>
                   );
                 })}
@@ -1195,7 +1197,7 @@ export function SettingsView({
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
             <Trash2 size={16} color={COLORS.rust} />
           </View>
-          <View>
+          <View className="shrink">
             <Text className="text-sm font-semibold text-rust">Reset training history</Text>
             <Text className="mt-0.5 text-xs text-ink-mute">Removes reps, urges, reflections, and challenges.</Text>
           </View>
@@ -1326,7 +1328,7 @@ export function SettingsView({
       />
       {savedVisible && (
         <View className="absolute bottom-6 self-center rounded-full border border-sage/30 bg-sage/15 px-4 py-2">
-          <Text className="text-xs font-bold text-sage-deep">Saved</Text>
+          <Text className="text-xs font-bold text-sage-deep" maxFontSizeMultiplier={1.3}>Saved</Text>
         </View>
       )}
       <UpgradePaywallSheet

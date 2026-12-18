@@ -90,7 +90,7 @@ function Chip({ label, active, onPress, accessibilityLabel, disabled = false, gr
         active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'
       } ${disabled ? 'opacity-40' : ''}`}
     >
-      <Text className={`text-sm font-semibold ${active ? 'text-paper' : 'text-ink'}`}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.3} className={`text-sm font-semibold ${active ? 'text-paper' : 'text-ink'}`}>{label}</Text>
     </MotionPressable>
   );
 }
@@ -123,6 +123,11 @@ function PickerRow({
   disabled?: boolean;
   grouped?: boolean;
 }) {
+  // At large text the label sits above the value so neither column is squeezed to a letter per line.
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
+  const labelText = <Text className={`${stacked ? '' : 'flex-1 '}text-sm font-semibold text-ink-mute`}>{label}</Text>;
+  const valueText = <Text className="text-sm font-semibold text-ink">{value}</Text>;
   return (
     <MotionPressable
       onPress={onPress}
@@ -130,11 +135,10 @@ function PickerRow({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       accessibilityLabel={accessibilityLabel}
-      className={`min-h-11 flex-row items-center gap-3 px-4 ${grouped ? '' : 'rounded-xl border border-rule bg-paper-lift'} ${disabled ? 'opacity-50' : ''}`}
+      className={`min-h-11 flex-row items-center gap-3 px-4 ${stacked ? 'py-2' : ''} ${grouped ? '' : 'rounded-xl border border-rule bg-paper-lift'} ${disabled ? 'opacity-50' : ''}`}
     >
       <Icon size={18} color={COLORS.ink} />
-      <Text className="flex-1 text-sm font-semibold text-ink-mute">{label}</Text>
-      <Text className="text-sm font-semibold text-ink">{value}</Text>
+      {stacked ? <View className="flex-1">{labelText}{valueText}</View> : <>{labelText}{valueText}</>}
       <ChevronRight size={18} color={COLORS.inkSoft} />
     </MotionPressable>
   );
@@ -199,7 +203,8 @@ export function PlanRepEditor({
   const isWeb = Platform.OS === 'web';
   const canChooseCategory = isPremiumUser(preferences, hasPremiumEntitlement);
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
   const durationChoices = [...new Set([...PLAN_DURATION_CHOICES, duration])].sort((a, b) => a - b);
   const depthShallow = stop === 'Shallow';
 
@@ -303,14 +308,14 @@ export function PlanRepEditor({
           </View>
         )}
       >
-        <View className="mb-2 flex-row items-center justify-between">
-          <View className="flex-1 items-start">
+        <View className={stacked ? 'mb-2 items-start' : 'mb-2 flex-row items-center justify-between'}>
+          <View className={stacked ? 'items-start' : 'flex-1 items-start'}>
             <MotionPressable onPress={onCancel} disabled={locks.cancel} accessibilityRole="button" accessibilityLabel="Cancel plan" className="min-h-11 justify-center">
-              <Text className="text-base font-semibold text-ember">Cancel</Text>
+              <Text maxFontSizeMultiplier={1.3} className="text-base font-semibold text-ember">Cancel</Text>
             </MotionPressable>
           </View>
           <Text className="text-xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Plan rep</Text>
-          <View className="flex-1" />
+          {stacked ? null : <View className="flex-1" />}
         </View>
 
         <FieldLabel>What will you work on?</FieldLabel>
@@ -447,10 +452,10 @@ export function PlanRepEditor({
             onPress={() => openPickerSheet('intensity')}
           />
           <View className="mx-4 h-px bg-rule" />
-          <View className="flex-row items-center gap-3 px-4 py-2">
+          <View className={`flex-row items-center gap-3 px-4 py-2${stacked ? ' flex-wrap' : ''}`}>
             <Waves size={18} color={COLORS.ink} />
             <Text className="flex-1 text-sm font-semibold text-ink-mute">Depth</Text>
-            <View className="flex-row gap-2">
+            <View className={`flex-row gap-2${stacked ? ' w-full' : ''}`}>
               <Chip label="Shallow" active={depthShallow} disabled={locks.depth} onPress={() => setStop('Shallow')} accessibilityLabel="Depth Shallow" />
               <Chip
                 label="Deep"
@@ -479,6 +484,7 @@ export function PlanRepEditor({
           <View className="mt-5">
             <CategoryPickerSection
               compact
+              detailLayout={stacked}
               categories={categories}
               selectedName={category}
               onSelect={setCategory}
@@ -552,10 +558,10 @@ export function PlanRepEditor({
         grip={(
           <View className="mb-2 flex-row items-center">
             <View className="flex-1" />
-            <Text className="text-base font-semibold text-ink">{pickerTitle}</Text>
+            <Text className="shrink text-center text-base font-semibold text-ink">{pickerTitle}</Text>
             <View className="flex-1 items-end">
               <MotionPressable onPress={() => setOpenPicker(null)} accessibilityRole="button" accessibilityLabel="Close picker" className="min-h-11 justify-center">
-                <Text className="text-sm font-semibold text-ember">Close</Text>
+                <Text maxFontSizeMultiplier={1.3} className="text-sm font-semibold text-ember">Close</Text>
               </MotionPressable>
             </View>
           </View>
@@ -583,7 +589,7 @@ export function PlanRepEditor({
                 accessibilityLabel={option.label}
                 className={`min-h-12 flex-row items-center justify-between rounded-xl border px-4 ${selected ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
               >
-                <Text className={`text-sm font-semibold ${selected ? 'text-paper' : 'text-ink'}`}>{option.label}</Text>
+                <Text className={`shrink text-sm font-semibold ${selected ? 'text-paper' : 'text-ink'}`}>{option.label}</Text>
                 {selected ? <Check size={18} color={COLORS.paperLift} /> : null}
               </MotionPressable>
             );
