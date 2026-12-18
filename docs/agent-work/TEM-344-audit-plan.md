@@ -84,6 +84,28 @@ Screens to capture with premium on: full Analytics/You scroll (trends,
 records, skill path, achievements, categories, challenges, lifetime
 totals), Reps history with seeded rows, Home at level 6.
 
+### Phase 2 outcome (2026-12-18)
+
+CI seed implemented and verified end-to-end (runs 50184836316, 50200282628;
+29 captures/device: 21 standard + 8 premium):
+
+- `SCREENSHOT_SEED_ENABLED` in devTools.ts gates a startup self-seed in
+  AppRoot (Release + EXPO_PUBLIC_SCREENSHOT_SEED=1 only; __DEV__ keeps the
+  menu path). Guard test: tests/screenshotSeedGate.test.ts.
+- Workflow bakes the flag via .env.local + cold Metro cache (transform
+  cache keys ignore env vars and silently ate the flag twice) and greps the
+  bundle as proof. Seeded Home confirmed: LEVEL 6 - DEEP WORK, 1h 15m range.
+- Premium flow boots straight into seeded Home (onboardingComplete), taps
+  "Show deeper stats" to reach trends/records/skill-path sections.
+
+Premium findings (Regular at 1.35x, seeded level-6/90-day data): no new
+defects beyond the known Create account wrap. Core stats, progress bars
+(304m/450m/100%), urge timing, route breakdowns, records (75m trained
+range), categories (159 reps) all render without clipping. Big-number
+surfaces held at realistic seeded magnitudes; 4-digit totals (e.g. 1,000+
+reps / "1,234 reps logged") not yet exercised — seed preset tops out at
+~210 urges / 159 reps.
+
 ## Phase 3 — report to Zey
 
 Defect list grouped by cause, with Regular/SE/Max crops. No code changes
