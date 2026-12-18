@@ -110,7 +110,7 @@ export function RecoveryView({
 
   const handleCustomDuration = () => setCustomDurationOpen(true);
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
 
   const applyCustomDuration = (minutes: number) => {
     setDuration(minutes);

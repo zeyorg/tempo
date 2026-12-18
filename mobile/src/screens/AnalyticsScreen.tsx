@@ -598,7 +598,7 @@ function CategoryAnalyticsCard({
         onPress={onUnlock}
         accessibilityLabel="Unlock per-category analytics with Premium"
         className="mb-5"
-        stacked={fontScale > 1.5}
+        stacked={fontScale > 1.3}
       />
     );
   }
@@ -627,9 +627,9 @@ function CategoryAnalyticsCard({
                 {row.repCount} rep{row.repCount === 1 ? '' : 's'}
               </Text>
             </View>
-            <View className={fontScale > 1.5 ? 'gap-1' : 'flex-row items-center justify-between gap-3'}>
+            <View className={fontScale > 1.3 ? 'gap-1' : 'flex-row items-center justify-between gap-3'}>
               <ProgressBar value={row.returnRate ?? 0} color={accent} />
-              <Text className={`${fontScale > 1.5 ? '' : 'min-w-[88px] text-right '}text-xs font-bold text-ink-mute`} style={{ fontVariant: ['tabular-nums'] }}>
+              <Text className={`${fontScale > 1.3 ? '' : 'min-w-[88px] text-right '}text-xs font-bold text-ink-mute`} style={{ fontVariant: ['tabular-nums'] }}>
                 {rateLabel}
               </Text>
             </View>
@@ -717,7 +717,7 @@ function ProfileHeader({
         : null;
   const SyncStatusIcon = syncPresentation?.Icon;
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
 
   return (
     <View className="mb-6 pt-3">
@@ -828,7 +828,7 @@ function StaminaCard({
   const isMaxLevel = stamina.isMaxLvl;
   const nextLocked = isLevelLocked(stamina.level + 1, premium);
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
       <MotionPressable
@@ -976,7 +976,7 @@ function RepStatusDistribution({ clean, returned, escaped, total }: { clean: num
     escaped: EMBER,
   });
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <Card className="mb-5">
       <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3">
@@ -1171,7 +1171,7 @@ function PremiumTrendsCard({
 }) {
   const [selectedRange, setSelectedRange] = useState<ReturnRateTrendRange>('recent');
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
 
   if (!premium) {
     return (
@@ -1349,7 +1349,7 @@ function FreeReturnLoopCard({
   const returnedChances = returnRateReady ? Math.round((returnRate || 0) * returnAttempts) : 0;
   const returnRatePercent = returnRateReady ? Math.round((returnRate || 0) * 100) : 0;
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
 
   return (
     <View className="mb-5">
@@ -1439,7 +1439,7 @@ function HeroSummary({
   const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <View className="mb-5">
       <Text className="mb-3 text-xs font-bold uppercase tracking-[1.6px] text-ink-faint" maxFontSizeMultiplier={1.3}>The return loop</Text>
@@ -1688,7 +1688,7 @@ function Sparkline({ series, metricKey }: { series: (number | null)[]; metricKey
 
 function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <Card className="mb-5">
       {trend.metrics.map((m, i) => (
@@ -1987,7 +1987,7 @@ function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
   const dayLabels = formatScheduledRepDays(rep);
   const timeLabel = formatScheduledRepTime(rep);
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <View className={`flex-row items-center py-2 ${stacked ? 'flex-wrap' : 'justify-between'} ${last ? '' : 'border-b border-rule'}`}>
       <View className={stacked ? 'w-full' : 'flex-1'}>
@@ -2115,7 +2115,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const selectedBucket = selectedHour === null ? null : insights.hourBuckets.find(bucket => bucket.hour === selectedHour) || null;
   const selectedLabel = peakLabel(selectedBucket?.hour ?? null);
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
 
   return (
     <View className="mb-5">

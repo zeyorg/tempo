@@ -175,7 +175,7 @@ export function LogView({
   useLayoutEffect(() => { calendarTiming.commit(calendarState); }, [calendarState, calendarTiming]);
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editGoal, setEditGoal] = useState('');

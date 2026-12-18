@@ -129,7 +129,7 @@ export function RepsWeekStrip({
   const gridBleed = useCalendarGridBleed();
   // At large text the range label gets its own line so the arrows and Today pill cannot squeeze it mid-word.
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const rangeText = <Text className={`min-w-0 text-center text-sm font-semibold text-ink ${stacked ? 'mb-2' : 'flex-1'}`}>{rangeLabel}</Text>;
   return (
     <View className="mb-4">
@@ -424,7 +424,7 @@ export function PlanRow({
   const meta = `${formatTargetMinutes(entry.durationMinutes)} · ${formatPlanFocusLabel(entry.mode, entry.depth)}`;
   // At large text the fixed time column takes a full line so "10:00 AM" does not split.
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <View
       className={`mb-2 flex-row gap-2 rounded-xl border border-rule bg-paper-lift px-3 ${compact ? 'items-center py-px' : 'items-start py-2'}${stacked ? ' flex-wrap' : ''}`}
@@ -520,7 +520,7 @@ export function CompletedRow({
   // Below the stacked threshold the column widens with the font scale (capped like the pill text at 1.3)
   // so a long outcome label such as "Returned" stays on one line instead of breaking mid-word.
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const cappedScale = Math.min(Math.max(fontScale, 1), 1.3);
   const detailLabel = compact
     ? `${minutes} minutes${categoryLabel ? `, ${categoryLabel}` : ''}, ${status.label}${fromPlan ? ', View rep' : ''}`

@@ -264,7 +264,7 @@ export function SettingsView({
   const accountDeletionTarget = accountEmail || 'your Tempo account';
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
   const [exportLoading, setExportLoading] = useState(false);

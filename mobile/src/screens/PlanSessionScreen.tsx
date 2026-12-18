@@ -141,7 +141,7 @@ export function PlanSession({
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions, premium);
   const isLowFocusTank = capacityRemaining < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
   const [stop, setStop] = useState<IntensityStop>(

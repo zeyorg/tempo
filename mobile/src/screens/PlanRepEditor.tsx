@@ -125,7 +125,7 @@ function PickerRow({
 }) {
   // At large text the label sits above the value so neither column is squeezed to a letter per line.
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const labelText = <Text className={`${stacked ? '' : 'flex-1 '}text-sm font-semibold text-ink-mute`}>{label}</Text>;
   const valueText = <Text className="text-sm font-semibold text-ink">{value}</Text>;
   return (
@@ -204,7 +204,7 @@ export function PlanRepEditor({
   const canChooseCategory = isPremiumUser(preferences, hasPremiumEntitlement);
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const durationChoices = [...new Set([...PLAN_DURATION_CHOICES, duration])].sort((a, b) => a - b);
   const depthShallow = stop === 'Shallow';
 

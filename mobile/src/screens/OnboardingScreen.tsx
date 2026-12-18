@@ -66,7 +66,7 @@ function OnboardingSelectionRow({
 }) {
   const isOther = selectionMode === 'multi-select' && label === 'Other';
   // Large text: let labels wrap instead of truncating (rows already use min-h).
-  const largeText = useWindowDimensions().fontScale > 1.5;
+  const largeText = useWindowDimensions().fontScale > 1.3;
 
   return (
     <MotionPressable
@@ -892,7 +892,7 @@ function FocusBaselineReveal({
   const [showCalc, setShowCalc] = useState(false);
   const freq = trainingFrequency ?? 3;
   const freqDisplay = fmtFreq(freq);
-  const stacked = useWindowDimensions().fontScale > 1.5;
+  const stacked = useWindowDimensions().fontScale > 1.3;
 
   const goalLabel = GOAL_OPTIONS.find(g => g.value === focusGoal)?.label ?? null;
 
@@ -1060,7 +1060,7 @@ function RepEndRow({
 }
 
 function CalcRow({ label, value }: { label: string; value: string }) {
-  const stacked = useWindowDimensions().fontScale > 1.5;
+  const stacked = useWindowDimensions().fontScale > 1.3;
   return (
     <View className={`${stacked ? 'gap-0.5' : 'flex-row items-start gap-2'}`}>
       <Text className={`${stacked ? '' : 'w-24 '}text-sm font-bold text-ink-mute`}>{label}</Text>
@@ -1577,7 +1577,7 @@ function GuidedRep({
   const reduceMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const largeText = fontScale > 1.5;
+  const largeText = fontScale > 1.3;
   const ringSize = Math.min(300, width - insets.left - insets.right - 48);
   const [phase, setPhase] = useState<GuidedPhase>('intro');
   const [elapsed, setElapsed] = useState(0);
@@ -2205,7 +2205,7 @@ function WelcomeRing({ reduceMotion, size }: { reduceMotion: boolean; size: numb
 function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
   const { height, fontScale } = useWindowDimensions();
   const compact = height < 740;
-  const largeText = fontScale > 1.5;
+  const largeText = fontScale > 1.3;
   const ringSize = compact ? 164 : 206;
   const ringBox = ringSize + 60; // WelcomeRing's svg footprint (glowPad 30 each side)
 

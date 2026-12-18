@@ -292,7 +292,7 @@ export function Dashboard({
   const [levelPaywallOpen, setLevelPaywallOpen] = useState(false);
   const reduceMotion = useReducedMotionPreference();
   const { fontScale, width: viewportWidth } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const layoutScale = getLayoutScale(viewportWidth);
   const ringSize = scaled(DASHBOARD_RING_SIZE, layoutScale);
 
@@ -761,7 +761,7 @@ function ScheduledRepPreview({ entry, now, onStart, startBlocked = false, onEdit
       : format(dayKeyToLocalNoonDate(entry.dayKey), 'EEE, MMM d');
   const timeLabel = entry.time ? formatPlanTime(entry.time) : 'Any time';
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   return (
     <Card className="mb-4 border-rule bg-paper-lift">
       <View className="mb-3 flex-row items-center gap-2" style={stacked ? { flexWrap: 'wrap' } : undefined}>
@@ -822,7 +822,7 @@ const EDIT_DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const [draft, setDraft] = useState<ScheduledRep>({ ...rep });
   const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const [stop, setStop] = useState<ScheduledIntensity>(
@@ -1058,7 +1058,7 @@ function FirstRunBanner({
     ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
     : 'Your focus muscle grows here.';
   const { fontScale, width: viewportWidth } = useWindowDimensions();
-  const stacked = fontScale > 1.5;
+  const stacked = fontScale > 1.3;
   const layoutScale = getLayoutScale(viewportWidth);
 
   return (

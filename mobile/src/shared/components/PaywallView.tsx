@@ -318,7 +318,7 @@ export function PaywallView({
               selected={selectedPlan === planId}
               onPress={() => onSelectPlan(planId)}
               compact={compact}
-              stacked={fontScale > 1.5}
+              stacked={fontScale > 1.3}
             />
           </PaywallEntrance>
         ))}

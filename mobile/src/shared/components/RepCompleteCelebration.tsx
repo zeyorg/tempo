@@ -142,7 +142,7 @@ export function RepCompleteCelebration({
   const insets = useSafeAreaInsets();
   // At AX sizes the centered stack can outgrow the screen; pad it clear of the
   // status bar / home indicator so the scrolled-to ends stay readable.
-  const largeText = useWindowDimensions().fontScale > 1.5;
+  const largeText = useWindowDimensions().fontScale > 1.3;
   const fade = useSharedValue(0);
   const scale = useSharedValue(0.4);
   const lineA = useSharedValue(0);

@@ -68,7 +68,7 @@ export function RateSession({
 }) {
   // AX sizes: the 3-up segmented rows split words mid-word, so stack them.
   const { fontScale } = useWindowDimensions();
-  const stackSegments = fontScale > 1.5;
+  const stackSegments = fontScale > 1.3;
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const isRecovery = activeSession.mode === 'Recovery';
   const isRecoveredRep = activeSession.recoveredFromStaleRep === true;

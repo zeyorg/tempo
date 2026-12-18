@@ -1248,7 +1248,7 @@ export function TimerView({
   const insets = useSafeAreaInsets();
   // AX sizes: let the timer body scroll instead of overlapping. No-op at default text size.
   const { fontScale, height: windowHeight, width: viewportWidth } = useWindowDimensions();
-  const largeText = fontScale > 1.5;
+  const largeText = fontScale > 1.3;
   // Short screens (e.g. iPhone SE at 667pt) with enlarged text overflow the fixed clock block into the
   // pinned controls. Shrink the ring/orb and trim spacing there so everything still fits without scrolling.
   const compactClock = windowHeight < 700 && fontScale > 1.15;
