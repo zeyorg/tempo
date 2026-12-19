@@ -124,6 +124,11 @@ Reported to Zey; he approved fixing all 34 sites.
   Regular standard pass flaked at the timer step that run (unrelated
   timing); premium captures from run 50200282628 predate the fix.
 - Gallery refreshed: 136 shots (29/device).
+- Heavy-seed verification (2026-12-19, run 50452287552): the 1,000+ rep
+  preset (EXPO_PUBLIC_SCREENSHOT_SEED_HEAVY=1, CI-only) renders cleanly at
+  XXXL on Regular — 288 returned, 483 chances, 1,143 handled, no overflow.
+  Shipped to users via OTA from main (418c010); seed code itself needs no
+  OTA (inert without the build flag).
 
 ## Phase 4 — fixes (after approval)
 
