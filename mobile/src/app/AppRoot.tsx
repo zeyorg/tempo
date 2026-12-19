@@ -28,7 +28,7 @@ import {
 } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { buildDevAnalyticsState, SCREENSHOT_SEED_ENABLED } from '../shared/lib/devTools';
+import { buildDevAnalyticsState, buildHeavyDevAnalyticsState, SCREENSHOT_SEED_ENABLED, SCREENSHOT_SEED_HEAVY } from '../shared/lib/devTools';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
 import { recordPendingIdleNudgeCancel, sweepPendingIdleNudgeCancels } from '../storage/idleNudgeReconciliation';
@@ -1947,7 +1947,10 @@ function TempoApp() {
       // override once at startup. Inert in shipped builds (flag never set).
       if (SCREENSHOT_SEED_ENABLED && !(typeof __DEV__ !== 'undefined' && __DEV__)) {
         setDevPremium(true);
-        setUserStateAndRef(syncChallengeProgress(buildDevAnalyticsState({ ...hydratedState, onboardingComplete: true })).state);
+        const seedBase = { ...hydratedState, onboardingComplete: true };
+        setUserStateAndRef(syncChallengeProgress(
+          (SCREENSHOT_SEED_HEAVY ? buildHeavyDevAnalyticsState(seedBase) : buildDevAnalyticsState(seedBase)),
+        ).state);
       } else {
         setUserStateAndRef(hydratedState);
       }

@@ -1,0 +1,44 @@
+appId: com.tempo.focustrainer
+---
+# Heavy-seed pass: same seeded build as the premium pass, but with
+# EXPO_PUBLIC_SCREENSHOT_SEED_HEAVY=1 baked in, so startup applies
+# buildHeavyDevAnalyticsState (~18 months, 1,000+ reps). Captures the
+# surfaces where 4-digit totals render, to verify they don't overflow.
+# Maestro text selectors are whole-string regexes; use .*text.* partials.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*Start Rep.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 40-home-heavy
+# You tab: header chips ("1,xxx reps"), core stats, return loop.
+- tapOn:
+    point: "87%, 96%"
+- extendedWaitUntil:
+    visible: ".*TRAINING PROFILE.*"
+    timeout: 15000
+- takeScreenshot: 41-you-heavy-top
+- scrollUntilVisible:
+    element: ".*Show deeper stats.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- takeScreenshot: 42-you-heavy-mid
+- tapOn: ".*Show deeper stats.*"
+- waitForAnimationToEnd
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 43-you-heavy-lower
+- swipe:
+    direction: UP
+    percent: 60
+- takeScreenshot: 44-you-heavy-bottom
+# Reps history against the heavy dataset.
+- tapOn:
+    point: "37%, 96%"
+- extendedWaitUntil:
+    visible: ".*Your reps.*"
+    timeout: 15000
+- takeScreenshot: 45-reps-heavy

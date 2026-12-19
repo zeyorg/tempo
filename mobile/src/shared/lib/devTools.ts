@@ -223,3 +223,33 @@ export function buildDevAnalyticsState(base: UserState): UserState {
   }
   return appendReps(laddered, mixed);
 }
+
+// Heavy variant for the CI premium pass: ~18 months of history reaching
+// 1,000+ reps, so 4-digit totals ("1,0xx reps logged", "1,xxx handled")
+// render on analytics surfaces. Selected only by the screenshot workflow
+// (EXPO_PUBLIC_SCREENSHOT_SEED_HEAVY=1 baked into .env.local alongside the
+// seed flag); never reachable in shipped builds.
+declare const __DEV__: boolean | undefined;
+export const SCREENSHOT_SEED_HEAVY =
+  typeof __DEV__ !== 'undefined' && __DEV__
+    ? false
+    : process.env.EXPO_PUBLIC_SCREENSHOT_SEED_HEAVY === '1';
+
+export function buildHeavyDevAnalyticsState(base: UserState): UserState {
+  const laddered = buildStateAtLevel(base, 6);
+  const mixed: SessionData[] = [];
+  for (let day = 0; day < 540; day++) {
+    if (day % 8 === 3) continue; // rest day, keeps consistency realistic
+    const outcome: DevOutcome = day % 5 === 0 ? 'escaped' : day % 2 === 0 ? 'returned' : 'clean';
+    mixed.push(...buildSeededReps({
+      count: 2 + (day % 2),
+      durationMinutes: [15, 25, 40, 50][day % 4],
+      outcome,
+      urges: outcome === 'clean' ? 0 : 1 + (day % 3),
+      mode: day % 6 === 0 ? 'Recovery' : 'Moderate',
+      depth: day % 4 === 0 ? 'Shallow' : 'Deep',
+      daysAgo: day,
+    }));
+  }
+  return appendReps(laddered, mixed);
+}

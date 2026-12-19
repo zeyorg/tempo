@@ -28,12 +28,21 @@ test('seeded startup apply is inert outside the screenshot seed flag', () => {
   // explicitly exclude __DEV__ so dev-menu behavior is unchanged locally.
   assert.ok(source.includes("SCREENSHOT_SEED_ENABLED && !(typeof __DEV__ !== 'undefined' && __DEV__)"));
   assert.ok(source.includes('setDevPremium(true)'));
-  assert.ok(source.includes('buildDevAnalyticsState({ ...hydratedState, onboardingComplete: true })'));
+  assert.ok(source.includes('const seedBase = { ...hydratedState, onboardingComplete: true }'));
+  assert.ok(source.includes('buildDevAnalyticsState(seedBase)'));
+});
+
+test('heavy seed variant is gated the same way and stays inert without the build flag', () => {
+  const devTools = fs.readFileSync(path.join(__dirname, '../src/shared/lib/devTools.ts'), 'utf8');
+  assert.ok(devTools.includes("process.env.EXPO_PUBLIC_SCREENSHOT_SEED_HEAVY === '1'"));
+  assert.ok(devTools.includes('export function buildHeavyDevAnalyticsState'));
+  const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  assert.ok(appRoot.includes('SCREENSHOT_SEED_HEAVY ? buildHeavyDevAnalyticsState(seedBase) : buildDevAnalyticsState(seedBase)'));
 });
 
 test('screenshot workflow bakes the seed flag via .env.local, never a committed env file', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/ios-screenshots.yml'), 'utf8');
-  assert.ok(workflow.includes("printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\\n' > .env.local"));
+  assert.ok(workflow.includes("printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\\nEXPO_PUBLIC_SCREENSHOT_SEED_HEAVY=1\\n' > .env.local"));
   assert.ok(workflow.includes('rm -f .env.local'));
   // Metro's transform cache is keyed without env vars; the premium build
   // must start cold or it silently reuses the standard build's bundle.

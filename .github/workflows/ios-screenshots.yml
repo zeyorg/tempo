@@ -122,7 +122,7 @@ jobs:
           export EXPO_PUBLIC_SCREENSHOT_SEED=1
           export METRO_CACHE_DIR="$PWD/.metro-cache-premium"
           rm -rf "$METRO_CACHE_DIR" "${TMPDIR:-/tmp}/metro-cache" "${TMPDIR:-/tmp}/metro-"*
-          printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\n' > .env.local
+          printf 'EXPO_PUBLIC_SCREENSHOT_SEED=1\nEXPO_PUBLIC_SCREENSHOT_SEED_HEAVY=1\n' > .env.local
           rm -rf build-dd-premium
           status=0
           xcodebuild -workspace ios/Tempo.xcworkspace -scheme Tempo -configuration Release -sdk iphonesimulator -destination "id=${{ steps.sims.outputs.se }}" -derivedDataPath build-dd-premium CODE_SIGNING_ALLOWED=NO build > build-premium.log 2>&1 || status=$?
@@ -168,6 +168,11 @@ jobs:
             xcrun simctl uninstall "$udid" com.tempo.focustrainer || true
             xcrun simctl install "$udid" "$APP_PATH_PREMIUM"
             maestro test .maestro/ios-premium-screenshots.yaml || echo "Premium Maestro flow failed for $name (screenshots captured so far are kept)"
+            latest_dir=$(ls -td ~/.maestro/tests/*/ 2>/dev/null | head -1)
+            [ -n "$latest_dir" ] && find "$latest_dir" -name "*.png" -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
+            # Heavy pass: same seeded build (heavy flag baked in) against the
+            # 1,000+ rep dataset; only the capture targets differ.
+            maestro test .maestro/ios-heavy-screenshots.yaml || echo "Heavy Maestro flow failed for $name (screenshots captured so far are kept)"
             latest_dir=$(ls -td ~/.maestro/tests/*/ 2>/dev/null | head -1)
             [ -n "$latest_dir" ] && find "$latest_dir" -name "*.png" -exec cp -n {} "artifacts/$name/" \; 2>/dev/null || true
             ls -la "artifacts/$name" || true
